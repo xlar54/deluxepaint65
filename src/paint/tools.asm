@@ -28,8 +28,6 @@ TC_BRUSHSEL = 7
 KEY_ASCII   = $D610            ; MEGA65 ASCII key register (read=key, write=dequeue)
 
 PG_SIDES  = 5                 ; regular-polygon side count (PG tool)
-AB_DOTS     = 6                 ; airbrush dots sprayed per frame
-GRID_SPACING = 8               ; first grid pass: fixed 8x8, page-origin aligned
 
 tool_class:
         .byte TC_FREEHAND       ; 0  DFREEHAND
@@ -79,6 +77,14 @@ th_normal:
 
 ;--- freehand (left = FG, right = BG) ---
 th_free:
+        lda cur_tool
+        cmp #TOOL_CFREEHAND
+        bne _thf_normal
+        lda cfreehand_fill
+        beq _thf_normal
+        jmp th_filled_freehand
+
+_thf_normal:
         lda mouse_buttons
         and #MOUSE_BUTTON_LEFT
         beq _thf_chkr
@@ -113,6 +119,166 @@ _thf_reset:
         sta stroke_active
         rts
 
+;--- filled freehand shape: drag outline, release closes and fills it ---
+th_filled_freehand:
+        lda tool_drag_active
+        bne _tff_active
+
+        lda mouse_left_click
+        beq _tff_chkr
+        jsr tool_in_canvas
+        bcc _tff_done
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        lda cur_fg
+        sta draw_color
+        jmp tff_begin
+_tff_chkr:
+        lda mouse_right_click
+        beq _tff_done
+        jsr tool_in_canvas
+        bcc _tff_done
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+        lda cur_bg
+        sta draw_color
+        jmp tff_begin
+
+_tff_active:
+        lda mouse_buttons
+        and tool_btn
+        bne _tff_draw
+        jmp tff_commit
+
+_tff_draw:
+        jsr tool_in_canvas
+        bcc _tff_done
+        jsr tool_clip_canvas
+        jsr brush_stroke
+        jsr tool_clamp_cursor
+        jsr tff_fold_cur
+        jmp tool_clip_off
+
+_tff_done:
+        rts
+
+tff_begin:
+        jsr undo_capture
+        jsr tool_clip_canvas
+        lda #1
+        sta tool_drag_active
+        lda #0
+        sta stroke_active
+        jsr tool_clamp_cursor
+        lda cur_cx
+        sta anchor_x
+        sta tff_minx
+        sta tff_maxx
+        lda cur_cx+1
+        sta anchor_x+1
+        sta tff_minx+1
+        sta tff_maxx+1
+        lda cur_cy
+        sta anchor_y
+        sta tff_miny
+        sta tff_maxy
+        jsr brush_stroke
+        jmp tool_clip_off
+
+tff_commit:
+        jsr tool_clip_canvas
+
+        ; Close the outline from the last painted point back to the start.
+        lda last_x
+        sta line_x0
+        lda last_x+1
+        sta line_x0+1
+        lda last_y
+        sta line_y0
+        lda anchor_x
+        sta line_x1
+        lda anchor_x+1
+        sta line_x1+1
+        lda anchor_y
+        sta line_y1
+        lda draw_color
+        sta line_col
+        jsr draw_line
+
+        jsr tff_seed_from_bbox
+        lda tff_seedx
+        sta flood_x
+        lda tff_seedx+1
+        sta flood_x+1
+        lda tff_seedy
+        sta flood_y
+        lda draw_color
+        sta flood_color
+        lda #0
+        sta flood_mode
+        jsr flood_fill
+
+        lda #0
+        sta tool_drag_active
+        sta stroke_active
+        jmp tool_clip_off
+
+tff_fold_cur:
+        lda cur_cx+1
+        cmp tff_minx+1
+        bcc _tffc_setminx
+        bne _tffc_chkmaxx
+        lda cur_cx
+        cmp tff_minx
+        bcs _tffc_chkmaxx
+_tffc_setminx:
+        lda cur_cx
+        sta tff_minx
+        lda cur_cx+1
+        sta tff_minx+1
+_tffc_chkmaxx:
+        lda tff_maxx+1
+        cmp cur_cx+1
+        bcc _tffc_setmaxx
+        bne _tffc_y
+        lda tff_maxx
+        cmp cur_cx
+        bcs _tffc_y
+_tffc_setmaxx:
+        lda cur_cx
+        sta tff_maxx
+        lda cur_cx+1
+        sta tff_maxx+1
+_tffc_y:
+        lda cur_cy
+        cmp tff_miny
+        bcs _tffc_maxy
+        sta tff_miny
+_tffc_maxy:
+        cmp tff_maxy
+        bcc _tffc_done
+        sta tff_maxy
+_tffc_done:
+        rts
+
+tff_seed_from_bbox:
+        clc
+        lda tff_minx
+        adc tff_maxx
+        sta tff_seedx
+        lda tff_minx+1
+        adc tff_maxx+1
+        sta tff_seedx+1
+        lsr tff_seedx+1
+        ror tff_seedx
+
+        clc
+        lda tff_miny
+        adc tff_maxy
+        ror
+        sta tff_seedy
+        rts
+
 ;--- point: single-click flood fill (left = FG, right = BG) ---
 th_point:
         lda mouse_left_click
@@ -143,7 +309,7 @@ _thp_do:
 _thp_done:
         rts
 
-;--- airbrush: spray random dots while held (left = FG, right = BG) ---
+;--- airbrush: spray random brush dabs while held (left = FG, right = BG) ---
 th_air:
         lda mouse_buttons
         and #MOUSE_BUTTON_LEFT
@@ -167,7 +333,7 @@ _tha_spray:
         sta air_active
 _tha_have_undo:
         jsr tool_clip_canvas
-        ldx #AB_DOTS
+        ldx air_dabs
 _tha_loop:
         stx ab_cnt
         jsr ab_spray_one
@@ -181,52 +347,35 @@ _tha_reset:
 _tha_done:
         rts
 
-; ab_spray_one - plot one random dot within +/-8px of the cursor in draw_color
+; ab_spray_one - stamp one random brush dab within +/-8px of the cursor
 ab_spray_one:
-        jsr ab_next             ; dx = (rng & 15) - 8  -> -8..7
-        and #$0F
+        jsr ab_next             ; dx = (rng & mask) - radius
+        and air_mask
         sec
-        sbc #8
+        sbc air_radius
         sta ab_dx
-        jsr ab_next             ; dy = (rng & 15) - 8
-        and #$0F
+        jsr ab_next             ; dy = (rng & mask) - radius
+        and air_mask
         sec
-        sbc #8
+        sbc air_radius
         sta ab_dy
-        ; plot_x = mouse_x + sign-extend(ab_dx)
+        ; dab_x = mouse_x + sign-extend(ab_dx)
         ldx #0
         lda ab_dx
         bpl +
         ldx #$FF
 +       clc
         adc mouse_x
-        sta plot_x
+        sta dab_x
         txa
         adc mouse_x+1
-        sta plot_x+1
-        ; plot_y = mouse_y + ab_dy (clip handles under/overflow)
+        sta dab_x+1
+        ; dab_y = mouse_y + ab_dy (clip handles under/overflow)
         clc
         lda mouse_y
         adc ab_dy
-        sta plot_y
-        lda draw_color
-        sta plot_col
-        jsr canvas_plot
-        lda sym_on
-        beq _abs_done
-        ; mirror across vertical centre: plot_x = CANVAS_X1 - plot_x
-        sec
-        lda #<CANVAS_X1
-        sbc plot_x
-        sta plot_x
-        lda #>CANVAS_X1
-        sbc plot_x+1
-        sta plot_x+1
-        lda draw_color
-        sta plot_col
-        jsr canvas_plot
-_abs_done:
-        rts
+        sta dab_y
+        jmp brush_dab
 
 ; ab_next - 8-bit Galois LFSR -> A = next pseudo-random byte
 ab_next:
@@ -235,6 +384,252 @@ ab_next:
         bcc +
         eor #$1D
 +       sta ab_rng
+        rts
+
+; air_cycle_nozzle - quick stand-in for the eventual Airbrush SIZE interaction.
+; Cycles spread/density presets that the later requester can write directly.
+air_cycle_nozzle:
+        lda air_nozzle_idx
+        clc
+        adc #1
+        cmp #4
+        bcc +
+        lda #0
++       sta air_nozzle_idx
+        ; fall through
+
+air_load_nozzle:
+        ldx air_nozzle_idx
+        lda air_radius_table,x
+        sta air_radius
+        lda air_mask_table,x
+        sta air_mask
+        lda air_dabs_table,x
+        sta air_dabs
+        rts
+
+air_radius_table: .byte 4, 8, 16, 32
+air_mask_table:   .byte $07, $0F, $1F, $3F
+air_dabs_table:   .byte 4, 6, 8, 10
+
+; spacing_cycle - quick stand-in for the eventual Spacing requester.
+; Presets control how often line/shape paths stamp the current brush.
+spacing_cycle:
+        lda spacing_idx
+        clc
+        adc #1
+        cmp #4
+        bcc +
+        lda #0
++       sta spacing_idx
+        ; fall through
+
+spacing_load:
+        ldx spacing_idx
+        lda spacing_table,x
+        sta spacing_every
+        rts
+
+spacing_table: .byte 1, 4, 8, 16
+
+; tool_spaced_line - Bresenham line that stamps the current brush every spacing_every
+; points. Inputs are line_x0/y0 -> line_x1/y1; draw_color is already selected.
+tool_spaced_line:
+        sec
+        lda line_x1
+        sbc line_x0
+        sta sp_dx
+        lda line_x1+1
+        sbc line_x0+1
+        sta sp_dx+1
+        bpl _tsl_dx_pos
+
+        lda #$FF
+        sta sp_sx
+        sec
+        lda #0
+        sbc sp_dx
+        sta sp_dx
+        lda #0
+        sbc sp_dx+1
+        sta sp_dx+1
+        bra _tsl_do_dy
+
+_tsl_dx_pos:
+        lda #1
+        sta sp_sx
+
+_tsl_do_dy:
+        lda #0
+        sta sp_dy+1
+
+        lda line_y1
+        cmp line_y0
+        bcs _tsl_dy_pos
+
+        lda #$FF
+        sta sp_sy
+        sec
+        lda line_y0
+        sbc line_y1
+        sta sp_dy
+        bra _tsl_setup
+
+_tsl_dy_pos:
+        lda #1
+        sta sp_sy
+        sec
+        lda line_y1
+        sbc line_y0
+        sta sp_dy
+
+_tsl_setup:
+        lda line_x0
+        sta sp_x
+        lda line_x0+1
+        sta sp_x+1
+        lda line_y0
+        sta sp_y
+        lda #0
+        sta sp_tick
+
+        ; steps = max(dx, dy) + 1
+        lda sp_dx+1
+        bne _tsl_dx_bigger
+        lda sp_dy
+        cmp sp_dx
+        bcc _tsl_dx_bigger
+        beq _tsl_dx_bigger
+
+        lda sp_dy
+        sta sp_steps
+        lda #0
+        sta sp_steps+1
+        bra _tsl_init_err
+
+_tsl_dx_bigger:
+        lda sp_dx
+        sta sp_steps
+        lda sp_dx+1
+        sta sp_steps+1
+
+_tsl_init_err:
+        inc sp_steps
+        bne _tsl_err_setup
+        inc sp_steps+1
+
+_tsl_err_setup:
+        sec
+        lda sp_dx
+        sbc sp_dy
+        sta sp_err
+        lda sp_dx+1
+        sbc sp_dy+1
+        sta sp_err+1
+
+_tsl_loop:
+        ; Always stamp start/end; inner points obey the spacing countdown.
+        lda sp_steps+1
+        bne _tsl_tick_check
+        lda sp_steps
+        cmp #1
+        beq _tsl_stamp
+_tsl_tick_check:
+        lda sp_tick
+        beq _tsl_stamp
+        dec sp_tick
+        bra _tsl_after_stamp
+
+_tsl_stamp:
+        lda sp_x
+        sta dab_x
+        lda sp_x+1
+        sta dab_x+1
+        lda sp_y
+        sta dab_y
+        jsr brush_dab
+        lda spacing_every
+        sec
+        sbc #1
+        sta sp_tick
+
+_tsl_after_stamp:
+        lda sp_steps
+        bne _tsl_dec_steps
+        dec sp_steps+1
+_tsl_dec_steps:
+        dec sp_steps
+
+        lda sp_steps
+        ora sp_steps+1
+        beq _tsl_done
+
+        lda sp_err
+        asl
+        sta sp_e2
+        lda sp_err+1
+        rol
+        sta sp_e2+1
+
+        clc
+        lda sp_e2
+        adc sp_dy
+        sta sp_tmp
+        lda sp_e2+1
+        adc sp_dy+1
+        bmi _tsl_skip_x
+        ora sp_tmp
+        beq _tsl_skip_x
+
+        sec
+        lda sp_err
+        sbc sp_dy
+        sta sp_err
+        lda sp_err+1
+        sbc sp_dy+1
+        sta sp_err+1
+
+        lda sp_sx
+        bmi _tsl_x_dec
+        inc sp_x
+        bne _tsl_skip_x
+        inc sp_x+1
+        bra _tsl_skip_x
+_tsl_x_dec:
+        lda sp_x
+        bne _tsl_x_dec2
+        dec sp_x+1
+_tsl_x_dec2:
+        dec sp_x
+
+_tsl_skip_x:
+        sec
+        lda sp_dx
+        sbc sp_e2
+        sta sp_tmp
+        lda sp_dx+1
+        sbc sp_e2+1
+        bmi _tsl_loop
+        ora sp_tmp
+        beq _tsl_loop
+
+        clc
+        lda sp_err
+        adc sp_dx
+        sta sp_err
+        lda sp_err+1
+        adc sp_dx+1
+        sta sp_err+1
+
+        lda sp_sy
+        bmi _tsl_y_dec
+        inc sp_y
+        bra _tsl_loop
+_tsl_y_dec:
+        dec sp_y
+        bra _tsl_loop
+
+_tsl_done:
         rts
 
 ;--- shape: rubber-band preview; drag with either button (tool_btn), left=FG right=BG ---
@@ -1790,7 +2185,11 @@ tool_shape_preview:
 _tsp_norestore:
         jsr tool_clamp_cursor
         jsr tool_calc_cur_cells
+        lda #1
+        sta tool_preview_outline
         jsr tool_draw_shape_at
+        lda #0
+        sta tool_preview_outline
         jsr tool_save_cur_cells
         lda #1
         sta tool_has_prev
@@ -1804,6 +2203,8 @@ tool_shape_commit:
         jsr tool_restore_prev
 _tsc_draw:
         jsr tool_clamp_cursor
+        lda #0
+        sta tool_preview_outline
         jsr tool_draw_shape_at
         lda #0
         sta tool_drag_active
@@ -2099,53 +2500,93 @@ _tga_yes:
         rts
 
 ;---------------------------------------------------------------------------------------
-; tool_grid_snap_cur - snap cur_cx/cur_cy to the nearest fixed 8x8 grid point.
-; First-pass grid uses the visible canvas origin; the future requester can replace
-; GRID_SPACING/origin with user-configured values.
+; grid_cycle_spacing - quick stand-in for the eventual Grid requester.
+; Cycles both X and Y spacing through 4, 8, 16, 32 pixels.
+;---------------------------------------------------------------------------------------
+grid_cycle_spacing:
+        lda grid_spacing_idx
+        clc
+        adc #1
+        cmp #4
+        bcc +
+        lda #0
++       sta grid_spacing_idx
+        ; fall through
+
+grid_load_spacing:
+        ldx grid_spacing_idx
+        lda grid_spacing_table,x
+        sta grid_x_spacing
+        sta grid_y_spacing
+        lda grid_half_table,x
+        sta grid_x_half
+        sta grid_y_half
+        lda grid_mask_table,x
+        sta grid_x_mask
+        sta grid_y_mask
+        lda grid_x_max_lo,x
+        sta grid_x_max
+        lda grid_x_max_hi,x
+        sta grid_x_max+1
+        lda grid_y_max_table,x
+        sta grid_y_max
+        rts
+
+;---------------------------------------------------------------------------------------
+; tool_grid_snap_cur - snap cur_cx/cur_cy to the nearest current grid point.
+; Grid origin is canvas/page origin for now; the future requester can add origin state.
 ;---------------------------------------------------------------------------------------
 tool_grid_snap_cur:
-        ; X = round((x - CANVAS_X0) / 8) * 8 + CANVAS_X0, clamped to last grid point.
+        ; X = round(x / spacing) * spacing, clamped to last grid point.
         clc
         lda cur_cx
-        adc #(GRID_SPACING/2)
+        adc grid_x_half
         sta cur_cx
         lda cur_cx+1
         adc #0
         sta cur_cx+1
         lda cur_cx
-        and #$F8
+        and grid_x_mask
         sta cur_cx
         lda cur_cx+1
-        cmp #>((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        cmp grid_x_max+1
         bcc _tgs_y
         bne _tgs_xmax
         lda cur_cx
-        cmp #<((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        cmp grid_x_max
         bcc _tgs_y
         beq _tgs_y
 _tgs_xmax:
-        lda #<((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        lda grid_x_max
         sta cur_cx
-        lda #>((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        lda grid_x_max+1
         sta cur_cx+1
 
 _tgs_y:
-        ; Y = round((y - CANVAS_Y0) / 8) * 8 + CANVAS_Y0, clamped to last grid point.
+        ; Y = round((y - CANVAS_Y0) / spacing) * spacing + CANVAS_Y0.
         sec
         lda cur_cy
         sbc #CANVAS_Y0
         clc
-        adc #(GRID_SPACING/2)
-        and #$F8
+        adc grid_y_half
+        and grid_y_mask
         clc
         adc #CANVAS_Y0
         sta cur_cy
-        cmp #(CANVAS_Y0 + (((CANVAS_Y1 - CANVAS_Y0) / GRID_SPACING) * GRID_SPACING) + 1)
+        cmp grid_y_max
         bcc _tgs_done
-        lda #(CANVAS_Y0 + (((CANVAS_Y1 - CANVAS_Y0) / GRID_SPACING) * GRID_SPACING))
+        beq _tgs_done
+        lda grid_y_max
         sta cur_cy
 _tgs_done:
         rts
+
+grid_spacing_table: .byte 4, 8, 16, 32
+grid_half_table:    .byte 2, 4, 8, 16
+grid_mask_table:    .byte $FC, $F8, $F0, $E0
+grid_x_max_lo:      .byte <292, <288, <288, <288
+grid_x_max_hi:      .byte >292, >288, >288, >288
+grid_y_max_table:   .byte 198, 194, 186, 170
 
 ;---------------------------------------------------------------------------------------
 ; tool_calc_cur_cells - current shape's dirty rect in char cells (bbox / 8)
@@ -2326,31 +2767,41 @@ _pb_by1ok:
         sta by1
 
 tool_bbox_margin:
-        ; bx0 = max(0, bx0-1) (16-bit)
+        jsr tool_bbox_margin_load
+
+        ; bx0 = max(0, bx0-pb_margin) (16-bit)
+        sec
         lda bx0
-        ora bx0+1
-        beq _pb_m_by0
-        lda bx0
-        bne +
-        dec bx0+1
-+       dec bx0
+        sbc pb_margin
+        sta bx0
+        lda bx0+1
+        sbc #0
+        sta bx0+1
+        bpl _pb_m_by0
+        lda #0
+        sta bx0
+        sta bx0+1
 _pb_m_by0:
-        ; by0 = max(CANVAS_Y0, by0-1)
+        ; by0 = max(CANVAS_Y0, by0-pb_margin)
+        sec
         lda by0
-        beq _pb_m_by0clip
-        dec by0
-_pb_m_by0clip:
-        lda by0
+        sbc pb_margin
+        bcs +
+        lda #0
++       sta by0
         cmp #CANVAS_Y0
         bcs _pb_m_bx1
         lda #CANVAS_Y0
         sta by0
 _pb_m_bx1:
-        ; bx1 = min(CANVAS_X1, bx1+1) (16-bit)
-        inc bx1
-        bne +
-        inc bx1+1
-+       lda bx1+1
+        ; bx1 = min(CANVAS_X1, bx1+pb_margin) (16-bit)
+        clc
+        lda bx1
+        adc pb_margin
+        sta bx1
+        lda bx1+1
+        adc #0
+        sta bx1+1
         cmp #>CANVAS_X1
         bcc _pb_m_by1
         bne _pb_clampx1
@@ -2364,18 +2815,45 @@ _pb_clampx1:
         lda #>CANVAS_X1
         sta bx1+1
 _pb_m_by1:
-        ; by1 = min(CANVAS_Y1, by1+1)
+        ; by1 = min(CANVAS_Y1, by1+pb_margin)
+        clc
         lda by1
-        cmp #CANVAS_Y1
-        bcs _pb_m_by1clip
-        inc by1
-_pb_m_by1clip:
-        lda by1
+        adc pb_margin
+        bcc +
+        lda #255
++       sta by1
         cmp #CANVAS_Y1+1
         bcc _pb_done
         lda #CANVAS_Y1
         sta by1
 _pb_done:
+        rts
+
+tool_bbox_margin_load:
+        lda brush_shape
+        cmp #BRUSH_CUSTOM
+        bne _tbml_builtin
+        lda custom_brush_valid
+        beq _tbml_builtin
+        lda custom_brush_w+1
+        bne _tbml_255
+        lda custom_brush_w
+        sta pb_margin
+        lda custom_brush_h
+        cmp pb_margin
+        bcc _tbml_done
+        sta pb_margin
+        bra _tbml_done
+_tbml_builtin:
+        clc
+        lda brush_size
+        adc #2                  ; pad radius/offset plus a little erase slack
+        sta pb_margin
+_tbml_done:
+        rts
+_tbml_255:
+        lda #255
+        sta pb_margin
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -2503,7 +2981,7 @@ _tds_line:
         sta line_y1
         lda draw_color
         sta line_col
-        jmp draw_line
+        jmp tool_spaced_line
 
 _tds_rect:
         ; X: rect_x = min, rect_w = |dx|+1 (16-bit)
@@ -2567,9 +3045,10 @@ _tdr_yh:
         sta rect_col
         lda #0
         sta rect_grad
-        ldx cur_tool
-        lda shape_fill,x
-        lsr                     ; bit0 -> carry: 1=filled, 0=outline
+        jsr tool_shape_fill_carry
+        bcs _tdr_filled
+        jmp tool_spaced_rect_outline
+_tdr_filled:
         jmp draw_rect
 
 _tds_circle:
@@ -2595,9 +3074,26 @@ _tdc_rset:
         sta circ_col
         lda #0
         sta circ_grad
-        ldx cur_tool
-        lda shape_fill,x
-        lsr
+        jsr tool_shape_fill_carry
+        bcs _tdc_filled
+        lda circ_cx
+        sta elip_cx
+        lda circ_cx+1
+        sta elip_cx+1
+        lda circ_cy
+        sta elip_cy
+        lda circ_r
+        sta elip_rx
+        sta elip_ry
+        lda circ_col
+        sta elip_col
+        lda circ_grad
+        sta elip_grad
+        jsr tool_brush_outline_on
+        clc
+        jsr draw_ellipse
+        jmp tool_brush_outline_off
+_tdc_filled:
         jmp draw_circle
 
 _tds_ellipse:
@@ -2622,9 +3118,13 @@ _tde_rxset:
         sta elip_col
         lda #0
         sta elip_grad
-        ldx cur_tool
-        lda shape_fill,x
-        lsr
+        jsr tool_shape_fill_carry
+        bcs _tde_filled
+        jsr tool_brush_outline_on
+        clc
+        jsr draw_ellipse
+        jmp tool_brush_outline_off
+_tde_filled:
         jmp draw_ellipse
 
 _tds_polygon:
@@ -2655,10 +3155,152 @@ _tdpg_rset:
         sta poly_col
         lda #0
         sta poly_grad
+        jsr tool_shape_fill_carry
+        bcs _tdpg_filled
+        jsr tool_brush_outline_on
+        clc
+        jsr draw_polygon
+        jmp tool_brush_outline_off
+_tdpg_filled:
+        jmp draw_polygon
+
+;---------------------------------------------------------------------------------------
+; shape_outline_line - graphics-library outline hook.
+; Defaults to one-pixel lines, but paint tools can enable brush-stamped outlines.
+;---------------------------------------------------------------------------------------
+shape_outline_line:
+        lda tool_brush_outline
+        beq _sol_plain
+        jmp tool_spaced_line
+_sol_plain:
+        jmp draw_line
+
+tool_brush_outline_on:
+        lda #1
+        sta tool_brush_outline
+        rts
+
+tool_brush_outline_off:
+        lda #0
+        sta tool_brush_outline
+        rts
+
+;---------------------------------------------------------------------------------------
+; tool_spaced_rect_outline - draw rect outline with the current brush + spacing.
+; Uses rect_x/y/w/h already prepared by _tds_rect.
+;---------------------------------------------------------------------------------------
+tool_spaced_rect_outline:
+        ; sro_x1 = rect_x + rect_w - 1
+        clc
+        lda rect_x
+        adc rect_w
+        sta sro_x1
+        lda rect_x+1
+        adc rect_w+1
+        sta sro_x1+1
+        lda sro_x1
+        bne +
+        dec sro_x1+1
++       dec sro_x1
+
+        ; sro_y1 = rect_y + rect_h - 1
+        clc
+        lda rect_y
+        adc rect_h
+        sec
+        sbc #1
+        sta sro_y1
+
+        lda draw_color
+        sta line_col
+
+        ; top
+        lda rect_x
+        sta line_x0
+        lda rect_x+1
+        sta line_x0+1
+        lda rect_y
+        sta line_y0
+        lda sro_x1
+        sta line_x1
+        lda sro_x1+1
+        sta line_x1+1
+        lda rect_y
+        sta line_y1
+        jsr tool_spaced_line
+
+        ; bottom
+        lda sro_y1
+        cmp rect_y
+        beq _sro_sides
+        lda rect_x
+        sta line_x0
+        lda rect_x+1
+        sta line_x0+1
+        lda sro_y1
+        sta line_y0
+        lda sro_x1
+        sta line_x1
+        lda sro_x1+1
+        sta line_x1+1
+        lda sro_y1
+        sta line_y1
+        jsr tool_spaced_line
+
+_sro_sides:
+        ; left
+        lda sro_y1
+        cmp rect_y
+        beq _sro_done
+        lda rect_x
+        sta line_x0
+        sta line_x1
+        lda rect_x+1
+        sta line_x0+1
+        sta line_x1+1
+        lda rect_y
+        sta line_y0
+        lda sro_y1
+        sta line_y1
+        jsr tool_spaced_line
+
+        ; right
+        lda sro_x1+1
+        cmp rect_x+1
+        bne _sro_right
+        lda sro_x1
+        cmp rect_x
+        beq _sro_done
+_sro_right:
+        lda sro_x1
+        sta line_x0
+        sta line_x1
+        lda sro_x1+1
+        sta line_x0+1
+        sta line_x1+1
+        lda rect_y
+        sta line_y0
+        lda sro_y1
+        sta line_y1
+        jsr tool_spaced_line
+
+_sro_done:
+        rts
+
+;---------------------------------------------------------------------------------------
+; tool_shape_fill_carry - carry set for filled, clear for outline.
+; Filled-shape previews draw as outlines to avoid live-canvas fill flicker.
+;---------------------------------------------------------------------------------------
+tool_shape_fill_carry:
+        lda tool_preview_outline
+        beq _tsfc_state
+        clc
+        rts
+_tsfc_state:
         ldx cur_tool
         lda shape_fill,x
-        lsr
-        jmp draw_polygon
+        lsr                     ; bit0 -> carry: 1=filled, 0=outline
+        rts
 
 ;---------------------------------------------------------------------------------------
 ; tool_calc_dxdy - tool_adx (word) = |cur_cx - anchor_x|, tool_ady (byte) = |cur_cy-anchor_y|
@@ -2720,6 +3362,8 @@ tool_clear_edit_state:
         sta tool_drag_active
         sta tool_has_prev
         sta tool_btn
+        sta tool_preview_outline
+        sta tool_brush_outline
         sta cv_state
         sta tx_active
         sta stroke_active
@@ -2732,6 +3376,8 @@ tool_clear_edit_state:
 tool_drag_active: .byte 0
 tool_has_prev:    .byte 0
 tool_btn:         .byte 0       ; which button started the current drag (LEFT/RIGHT mask)
+tool_preview_outline: .byte 0   ; 1 = rubber-band filled shapes as outlines only
+tool_brush_outline: .byte 0     ; 1 = graphics outlines call tool_spaced_line
 air_active:       .byte 0       ; airbrush stroke has already captured undo
 anchor_x:         .word 0
 anchor_y:         .byte 0
@@ -2740,6 +3386,13 @@ cur_cy:           .byte 0
 tool_adx:         .word 0
 tool_ady:         .byte 0
 
+tff_minx:         .word 0
+tff_maxx:         .word 0
+tff_miny:         .byte 0
+tff_maxy:         .byte 0
+tff_seedx:        .word 0
+tff_seedy:        .byte 0
+
 bx0:              .word 0
 by0:              .byte 0
 bx1:              .word 0
@@ -2747,6 +3400,7 @@ by1:              .byte 0
 pb_rx:            .byte 0
 pb_ry:            .byte 0
 pb_tmp:           .byte 0
+pb_margin:        .byte 0
 
 cur_cc0:          .byte 0
 cur_cr0:          .byte 0
@@ -2775,6 +3429,20 @@ ab_rng:           .byte $A5     ; airbrush LFSR seed
 ab_dx:            .byte 0
 ab_dy:            .byte 0
 ab_cnt:           .byte 0
+
+sp_e2:            .word 0
+sp_tmp:           .word 0
+sp_dx:            .word 0
+sp_dy:            .word 0
+sp_sx:            .byte 0
+sp_sy:            .byte 0
+sp_err:           .word 0
+sp_x:             .word 0
+sp_y:             .byte 0
+sp_steps:         .word 0
+sp_tick:          .byte 0
+sro_x1:           .word 0
+sro_y1:           .byte 0
 
 cv_state:         .byte 0       ; curve tool: 0 idle, 1 chord, 2 bend
 cv_p1x:           .word 0       ; curve endpoint p1

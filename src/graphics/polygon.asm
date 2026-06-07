@@ -222,7 +222,7 @@ _pg_ol_loop:
         lda _pg_vx+1,x
         sta line_x1+1
 
-        jsr draw_line
+        jsr shape_outline_line
 
         inc _pg_edge_idx
         lda _pg_edge_idx

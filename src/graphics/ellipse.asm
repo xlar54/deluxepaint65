@@ -60,7 +60,14 @@ _el_draw_outline:
         lda _el_py
         sta _el_prev_y
 
+        lda tool_brush_outline
+        beq _el_step_fine
+        lda #8
+        bra _el_step_store
+_el_step_fine:
         lda #2
+_el_step_store:
+        sta _el_step
         sta _el_angle
 
 _el_ol_loop:
@@ -78,7 +85,7 @@ _el_ol_loop:
         sta line_x1+1
         lda _el_py
         sta line_y1
-        jsr draw_line
+        jsr shape_outline_line
 
         lda _el_px
         sta _el_prev_x
@@ -89,7 +96,7 @@ _el_ol_loop:
 
         clc
         lda _el_angle
-        adc #2
+        adc _el_step
         sta _el_angle
         bne _el_ol_loop
 
@@ -106,7 +113,7 @@ _el_ol_loop:
         sta line_x1+1
         lda _el_first_y
         sta line_y1
-        jsr draw_line
+        jsr shape_outline_line
         rts
 
 
@@ -526,6 +533,7 @@ _el_sin_table:
 ;---------------------------------------------------------------------------------------
 _el_fill:       .byte 0
 _el_angle:      .byte 0
+_el_step:       .byte 2
 _el_sin_angle:  .byte 0
 _el_sin_neg:    .byte 0
 _el_offset:     .word 0

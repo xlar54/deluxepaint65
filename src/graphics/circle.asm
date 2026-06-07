@@ -30,6 +30,27 @@ draw_circle:
         rol
         sta _cr_fill
 
+        ; Filled circles use the same robust scanline filler as filled ellipses
+        ; with rx == ry. The old midpoint fill path emitted bad wide spans.
+        lda _cr_fill
+        beq _cr_outline
+        lda circ_cx
+        sta elip_cx
+        lda circ_cx+1
+        sta elip_cx+1
+        lda circ_cy
+        sta elip_cy
+        lda circ_r
+        sta elip_rx
+        sta elip_ry
+        lda circ_col
+        sta elip_col
+        lda circ_grad
+        sta elip_grad
+        sec
+        jmp draw_ellipse
+
+_cr_outline:
         lda #0
         sta _cr_x
         lda circ_r

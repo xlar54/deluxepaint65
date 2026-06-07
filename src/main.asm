@@ -203,9 +203,10 @@ _ml_chktoolbar:
         bcc _ml_rclick                  ; x < TOOLBOX_X -> canvas
 _ml_uihc:
         jsr ui_handle_click             ; x >= TOOLBOX_X -> toolbar (select / actions / palette)
+        jmp main_loop
 
 _ml_rclick:
-        ; --- right-click on the toolbar: toggle fill for the tool icon ---
+        ; --- right-click on the toolbar: tool-specific modifier action ---
         lda mouse_right_click
         beq _ml_tool
         lda mouse_y
@@ -220,6 +221,7 @@ _ml_rclick:
         bcc _ml_tool
 _ml_rdo:
         jsr ui_handle_rclick
+        jmp main_loop
 
 _ml_tool:
         ; --- canvas tool interaction (freehand / shapes / fill) ---

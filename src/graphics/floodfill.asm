@@ -53,9 +53,6 @@ flood_target:   .byte 0         ; Target color to replace (mode 1 only)
 ;=======================================================================================
 flood_fill:
         ; Validate coordinates
-        lda flood_x+1
-        bne _ff_error           ; X > 255 means X >= 256, check against screen width
-        
         lda screen_mode
         cmp #80
         beq _ff_check_640

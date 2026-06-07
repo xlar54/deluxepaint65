@@ -47,6 +47,16 @@ paint_state_init:
         sta brush_index
         sta brush_shape
         sta custom_brush_valid
+        sta cfreehand_fill
+        lda #1                  ; default grid spacing index = 8x8
+        sta grid_spacing_idx
+        jsr grid_load_spacing
+        lda #1                  ; default airbrush nozzle = normal
+        sta air_nozzle_idx
+        jsr air_load_nozzle
+        lda #0                  ; default spacing = every pixel
+        sta spacing_idx
+        jsr spacing_load
         lda #0                  ; default DPaint brush: single pixel
         sta brush_size
         ; clear per-tool filled/unfilled flags
@@ -73,9 +83,25 @@ custom_brush_h: .byte 0         ; captured brush height in pixels
 custom_brush_hx: .word 0        ; handle offset X (default centre)
 custom_brush_hy: .byte 0        ; handle offset Y (default centre)
 custom_brush_trans: .byte 0     ; transparent colour latched at pickup time
+cfreehand_fill: .byte 0         ; 0=continuous freehand, 1=filled freehand shape
 draw_color:     .byte 1         ; colour the active draw uses (fg or bg)
 sym_on:         .byte 0         ; symmetry mode: mirror drawing across the vertical centre
-grid_on:        .byte 0         ; grid mode toggle (fixed 8x8 snap; requester later)
+grid_on:        .byte 0         ; grid mode toggle
+grid_spacing_idx: .byte 1       ; cycle index: 0=4, 1=8, 2=16, 3=32
+grid_x_spacing: .byte 8         ; current grid X spacing in pixels
+grid_y_spacing: .byte 8         ; current grid Y spacing in pixels
+grid_x_half:   .byte 4          ; spacing/2 for nearest-grid rounding
+grid_y_half:   .byte 4
+grid_x_mask:   .byte $F8        ; low-byte mask for power-of-two snap
+grid_y_mask:   .byte $F8
+grid_x_max:    .word 288        ; last grid point inside the canvas
+grid_y_max:    .byte 194
+air_nozzle_idx: .byte 1         ; 0=tight, 1=normal, 2=wide, 3=broad
+air_radius:    .byte 8          ; random offset radius/half-span
+air_mask:      .byte $0F        ; mask for power-of-two spray span
+air_dabs:      .byte 6          ; brush dabs per frame
+spacing_idx:   .byte 0          ; line/shape spacing preset index
+spacing_every: .byte 1          ; stamp every Nth Bresenham point
 mag_on:         .byte 0         ; magnify (fat-bits) mode active
 ; per-tool filled(1)/unfilled(0) flag (indexed by TOOL_*; 16 entries)
 shape_fill:      .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

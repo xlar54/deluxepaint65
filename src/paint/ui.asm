@@ -1080,7 +1080,25 @@ _uhc_col0:
         jsr mag_leave
 _uhc_seltool:
         lda uhc_tmp
+        cmp #TOOL_CFREEHAND
+        bne _uhc_storetool
+        jsr ui_select_cfreehand
+        jsr ui_tools_all
+        rts
+_uhc_storetool:
+        cmp #TOOL_RECT
+        beq _uhc_splitshape
+        cmp #TOOL_CIRCLE
+        beq _uhc_splitshape
+        cmp #TOOL_ELLIPSE
+        beq _uhc_splitshape
+        cmp #TOOL_POLYGON
+        beq _uhc_splitshape
         sta cur_tool
+        jsr ui_tools_all
+        rts
+_uhc_splitshape:
+        jsr ui_select_split_shape
         jsr ui_tools_all
         rts
 _uhc_grid:
@@ -1162,6 +1180,87 @@ _uhc_done:
         rts
 
 ;---------------------------------------------------------------------------------------
+; ui_select_cfreehand - CF icon is split by its diagonal:
+; upper-left = Continuous Freehand, lower-right = Filled Freehand Shape.
+;---------------------------------------------------------------------------------------
+ui_select_cfreehand:
+        lda #TOOL_CFREEHAND
+        sta cur_tool
+
+        lda mouse_x
+        sec
+        sbc #<TOOL_COL1_X
+        sta ui_cf_sum
+        lda mouse_y
+        sec
+        sbc #TOOL_ROW0_Y
+        clc
+        adc ui_cf_sum
+        cmp #TOOL_CELL_H
+        bcc _usc_cont
+        lda #1
+        bra _usc_store
+_usc_cont:
+        lda #0
+_usc_store:
+        sta cfreehand_fill
+        rts
+
+;---------------------------------------------------------------------------------------
+; ui_select_split_shape - split shape icons select outline vs filled by the diagonal.
+; upper-left = outline, lower-right/right filled side = filled shape.
+;---------------------------------------------------------------------------------------
+ui_select_split_shape:
+        lda uhc_tmp
+        sta cur_tool
+
+        ; local x within the 12px tool cell
+        lda uhc_tmp
+        and #1
+        bne _ussh_col1
+        lda mouse_x
+        sec
+        sbc #<TOOL_COL0_X
+        bra _ussh_xdone
+_ussh_col1:
+        lda mouse_x
+        sec
+        sbc #<TOOL_COL1_X
+_ussh_xdone:
+        sta ui_cf_sum
+
+        ; local y within the 10px tool cell
+        lda uhc_tmp
+        lsr
+        sta up_i                ; row
+        asl
+        asl
+        asl                     ; row*8
+        sta up_row
+        lda up_i
+        asl                     ; row*2
+        clc
+        adc up_row              ; row*10
+        clc
+        adc #TOOL_ROW0_Y
+        sta up_row
+        lda mouse_y
+        sec
+        sbc up_row
+        clc
+        adc ui_cf_sum
+        cmp #TOOL_CELL_H
+        bcc _ussh_outline
+        lda #1
+        bra _ussh_store
+_ussh_outline:
+        lda #0
+_ussh_store:
+        ldx uhc_tmp
+        sta shape_fill,x
+        rts
+
+;---------------------------------------------------------------------------------------
 ; ui_handle_brush_click - select one of the ten built-in brushes in the 24x16 strip.
 ; Uses per-brush boxes so the compact DPaint-style layout can mix rows/dot clusters.
 ;---------------------------------------------------------------------------------------
@@ -1217,8 +1316,8 @@ _uhbc_done:
         rts
 
 ;=======================================================================================
-; ui_handle_rclick - right-click in the toolbar: filled/unfilled for shape tools;
-; Zoom shrinks the magnified scale.
+; ui_handle_rclick - right-click in the toolbar:
+; Line cycles spacing presets; Airbrush cycles nozzle presets; Zoom shrinks scale.
 ;=======================================================================================
 ui_handle_rclick:
         lda mouse_y
@@ -1255,24 +1354,41 @@ _uhr_col0:
         bcs _uhr_done
         cpx #TOOL_ZOOM
         beq _uhr_zoomout
+        cpx #TOOL_LINE
+        beq _uhr_spacing
+        cpx #TOOL_AIRBRUSH
+        beq _uhr_airbrush
+        cpx #TOOL_GRID
+        beq _uhr_gridcycle
         cpx #TOOL_BRUSHSEL
         beq _uhr_restore_brush
         cpx #TOOL_RECT
-        beq _uhr_fill
+        beq _uhr_splitshape
         cpx #TOOL_CIRCLE
-        beq _uhr_fill
+        beq _uhr_splitshape
         cpx #TOOL_ELLIPSE
-        beq _uhr_fill
+        beq _uhr_splitshape
         cpx #TOOL_POLYGON
-        bne _uhr_done
-_uhr_fill:
-        lda shape_fill,x
-        eor #1
-        sta shape_fill,x
-        jsr ui_tools_all
-        rts
+        beq _uhr_splitshape
+        bra _uhr_done
 _uhr_zoomout:
         jsr mag_zoom_out
+        jsr ui_tools_all
+        rts
+_uhr_airbrush:
+        jsr air_cycle_nozzle
+        jsr ui_tools_all
+        rts
+_uhr_spacing:
+        jsr spacing_cycle
+        jsr ui_tools_all
+        rts
+_uhr_gridcycle:
+        jsr grid_cycle_spacing
+        jsr ui_tools_all
+        rts
+_uhr_splitshape:
+        jsr ui_select_split_shape
         jsr ui_tools_all
         rts
 _uhr_restore_brush:
@@ -1415,6 +1531,7 @@ bf_col:    .byte 0
 up_i:      .byte 0
 up_row:    .byte 0
 uhc_tmp:   .byte 0
+ui_cf_sum: .byte 0
 ico_idx:   .byte 0
 ico_row:   .byte 0
 ico_col:   .byte 0
