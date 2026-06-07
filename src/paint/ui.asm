@@ -1356,6 +1356,8 @@ _uhr_col0:
         beq _uhr_zoomout
         cpx #TOOL_LINE
         beq _uhr_spacing
+        cpx #TOOL_CURVE
+        beq _uhr_spacing
         cpx #TOOL_AIRBRUSH
         beq _uhr_airbrush
         cpx #TOOL_GRID

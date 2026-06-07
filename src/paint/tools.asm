@@ -811,7 +811,7 @@ tool_curve_draw_chord:
         sta line_y1
         lda draw_color
         sta line_col
-        jmp draw_line
+        jmp tool_spaced_line
 
 ; tool_curve_draw_full - quadratic Bezier p0=anchor, p1=cv_p1, control=(cur_cx,cur_cy)
 tool_curve_draw_full:
@@ -835,7 +835,9 @@ tool_curve_draw_full:
         sta cv_cty
         lda draw_color
         sta cv_col
-        jmp draw_curve
+        jsr tool_brush_outline_on
+        jsr draw_curve
+        jmp tool_brush_outline_off
 
 ; tool_curve_bbox3 - dirty cells covering anchor, cv_p1 and the control point
 tool_curve_bbox3:

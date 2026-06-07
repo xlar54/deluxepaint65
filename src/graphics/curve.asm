@@ -52,7 +52,7 @@ _dc_loop:
         sta line_y1
         lda cv_col
         sta line_col
-        jsr draw_line
+        jsr shape_outline_line
         ; prev = point
         lda dc_x
         sta dc_px
