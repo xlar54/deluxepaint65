@@ -3,7 +3,7 @@
 ;
 ; Called once per frame (tool_handle). Dispatches by tool class:
 ;   FREEHAND - stamp a stroke while held.
-;   SHAPE (line/rect/circle/ellipse) - live rubber-band preview with a SPATIALLY
+;   SHAPE (line/rect/circle/ellipse/polygon) - live previews with a SPATIALLY
 ;       BOUNDED snapshot restore (dirty-rect): press snapshots the whole page once;
 ;       each held frame restores only the previous preview's char-cell bbox from the
 ;       snapshot then draws the shape; release restores + draws the final shape.
@@ -634,6 +634,11 @@ _tsl_done:
 
 ;--- shape: rubber-band preview; drag with either button (tool_btn), left=FG right=BG ---
 th_shape:
+        lda cur_tool
+        cmp #TOOL_POLYGON
+        bne _ths_notpoly
+        jmp th_polygon
+_ths_notpoly:
         lda tool_drag_active
         bne _ths_active
         ; idle: look for a press that started on the canvas
@@ -666,6 +671,93 @@ _ths_active:
         jmp tool_shape_commit
 _ths_preview:
         jmp tool_shape_preview
+
+;--- polygon: click corners; click near origin closes; space closes filled polygons ---
+th_polygon:
+        lda tool_drag_active
+        bne _tpg_active
+
+        lda mouse_left_click
+        beq _tpg_chkr
+        jsr tool_in_canvas
+        bcc _tpg_done
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        lda cur_fg
+        sta draw_color
+        jmp tool_polygon_begin
+_tpg_chkr:
+        lda mouse_right_click
+        beq _tpg_done
+        jsr tool_in_canvas
+        bcc _tpg_done
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+        lda cur_bg
+        sta draw_color
+        jmp tool_polygon_begin
+_tpg_done:
+        rts
+
+_tpg_active:
+        jsr tool_clip_canvas
+        lda tool_has_prev
+        beq _tpg_clean
+        jsr tool_restore_prev
+_tpg_clean:
+        jsr tool_clamp_cursor
+
+        lda KEY_ASCII
+        beq _tpg_mouse
+        cmp #$1B                ; ESC cancels the in-progress polygon
+        beq _tpg_cancel_key
+        cmp #$20                ; SPACE completes filled polygons
+        bne _tpg_mouse
+        ldx #TOOL_POLYGON
+        lda shape_fill,x
+        beq _tpg_mouse
+        lda #0
+        sta KEY_ASCII
+        lda pg_count
+        cmp #3
+        bcc _tpg_draw
+        jmp tool_polygon_commit
+_tpg_cancel_key:
+        lda #0
+        sta KEY_ASCII
+        jmp tool_polygon_cancel
+
+_tpg_mouse:
+        lda mouse_left_click
+        ora mouse_right_click
+        beq _tpg_draw
+        jsr tool_in_canvas
+        bcc _tpg_draw
+        jsr tool_clamp_cursor
+        lda pg_count
+        cmp #3
+        bcc _tpg_add
+        jsr tool_polygon_at_origin
+        bcs _tpg_commit
+_tpg_add:
+        lda pg_count
+        cmp #32
+        bcs _tpg_commit
+        jsr tool_polygon_add_cur
+        bra _tpg_draw
+_tpg_commit:
+        lda pg_count
+        cmp #3
+        bcc _tpg_draw
+        jmp tool_polygon_commit
+
+_tpg_draw:
+        jsr tool_polygon_calc_cells
+        jsr tool_polygon_draw_preview
+        jsr tool_save_cur_cells
+        lda #1
+        sta tool_has_prev
+        jmp tool_clip_off
 
 ;--- brush selector: drag a rectangle to capture a custom brush ---
 th_brushsel:
@@ -2214,6 +2306,217 @@ _tsc_draw:
         jmp tool_clip_off
 
 ;---------------------------------------------------------------------------------------
+; Polygon tool helpers. The active vertex list lives in graphics/polygon.asm's
+; poly_vx/poly_vy buffer so commit can hand it straight to draw_polygon_vertices.
+;---------------------------------------------------------------------------------------
+tool_polygon_begin:
+        jsr undo_capture
+        jsr tool_clamp_cursor
+
+        lda cur_cx
+        sta anchor_x
+        sta poly_vx
+        lda cur_cx+1
+        sta anchor_x+1
+        sta poly_vx+1
+        lda cur_cy
+        sta anchor_y
+        sta poly_vy
+
+        lda #1
+        sta tool_drag_active
+        sta pg_count
+        jmp tool_snapshot_page
+
+tool_polygon_add_cur:
+        ldx pg_count
+        txa
+        asl
+        tax
+        lda cur_cx
+        sta poly_vx,x
+        lda cur_cx+1
+        sta poly_vx+1,x
+        ldx pg_count
+        lda cur_cy
+        sta poly_vy,x
+        inc pg_count
+        rts
+
+tool_polygon_at_origin:
+        jsr tool_calc_dxdy
+        lda tool_adx+1
+        bne _tpa_no
+        lda tool_adx
+        cmp #5
+        bcs _tpa_no
+        lda tool_ady
+        cmp #5
+        bcs _tpa_no
+        sec
+        rts
+_tpa_no:
+        clc
+        rts
+
+tool_polygon_cancel:
+        lda #0
+        sta tool_drag_active
+        sta tool_has_prev
+        sta pg_count
+        jmp tool_clip_off
+
+tool_polygon_commit:
+        lda pg_count
+        cmp #3
+        bcc tool_polygon_cancel
+
+        lda pg_count
+        sta poly_sides
+        lda draw_color
+        sta poly_col
+        lda #0
+        sta poly_grad
+
+        ldx #TOOL_POLYGON
+        lda shape_fill,x
+        bne _tpc_filled
+
+        jsr tool_brush_outline_on
+        clc
+        jsr draw_polygon_vertices
+        jsr tool_brush_outline_off
+        bra _tpc_done
+
+_tpc_filled:
+        sec
+        jsr draw_polygon_vertices
+
+_tpc_done:
+        lda #0
+        sta tool_drag_active
+        sta tool_has_prev
+        sta pg_count
+        jmp tool_clip_off
+
+tool_polygon_draw_preview:
+        lda draw_color
+        sta line_col
+
+        lda pg_count
+        cmp #2
+        bcc _tpdp_rubber
+
+        lda #0
+        sta pg_i
+_tpdp_loop:
+        lda pg_i
+        clc
+        adc #1
+        cmp pg_count
+        bcs _tpdp_rubber
+        sta pg_j
+
+        ldx pg_i
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta line_x0
+        lda poly_vx+1,x
+        sta line_x0+1
+        ldx pg_i
+        lda poly_vy,x
+        sta line_y0
+
+        ldx pg_j
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta line_x1
+        lda poly_vx+1,x
+        sta line_x1+1
+        ldx pg_j
+        lda poly_vy,x
+        sta line_y1
+        jsr tool_spaced_line
+
+        inc pg_i
+        bra _tpdp_loop
+
+_tpdp_rubber:
+        lda pg_count
+        sec
+        sbc #1
+        sta pg_i
+
+        ldx pg_i
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta line_x0
+        lda poly_vx+1,x
+        sta line_x0+1
+        ldx pg_i
+        lda poly_vy,x
+        sta line_y0
+
+        lda cur_cx
+        sta line_x1
+        lda cur_cx+1
+        sta line_x1+1
+        lda cur_cy
+        sta line_y1
+        jmp tool_spaced_line
+
+tool_polygon_calc_cells:
+        lda poly_vx
+        sta bx0
+        sta bx1
+        lda poly_vx+1
+        sta bx0+1
+        sta bx1+1
+        lda poly_vy
+        sta by0
+        sta by1
+
+        lda #1
+        sta pg_i
+_tpcc_loop:
+        lda pg_i
+        cmp pg_count
+        bcs _tpcc_cursor
+
+        ldx pg_i
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta cbb_v
+        lda poly_vx+1,x
+        sta cbb_v+1
+        jsr cbb_fold
+        ldx pg_i
+        lda poly_vy,x
+        jsr cbb_foldy
+
+        inc pg_i
+        bra _tpcc_loop
+
+_tpcc_cursor:
+        lda cur_cx
+        sta cbb_v
+        lda cur_cx+1
+        sta cbb_v+1
+        jsr cbb_fold
+        lda cur_cy
+        jsr cbb_foldy
+        jsr tool_bbox_margin
+        jmp tool_bbox_to_cells
+
+;---------------------------------------------------------------------------------------
 ; Brush Selector: rectangular pickup. Left drag copies the image into a custom brush;
 ; right drag lifts it by clearing the source rectangle to the current background colour.
 ;---------------------------------------------------------------------------------------
@@ -3359,6 +3662,13 @@ tool_clip_off:
 ;---------------------------------------------------------------------------------------
 ; tool_clear_edit_state - cancel transient drag/edit state when switching modal tools.
 ;---------------------------------------------------------------------------------------
+tool_cancel_edit:
+        lda tool_has_prev
+        beq _tce_clear
+        jsr tool_restore_prev
+_tce_clear:
+        jmp tool_clear_edit_state
+
 tool_clear_edit_state:
         lda #0
         sta tool_drag_active
@@ -3367,6 +3677,7 @@ tool_clear_edit_state:
         sta tool_preview_outline
         sta tool_brush_outline
         sta cv_state
+        sta pg_count
         sta tx_active
         sta stroke_active
         sta air_active
@@ -3450,6 +3761,9 @@ cv_state:         .byte 0       ; curve tool: 0 idle, 1 chord, 2 bend
 cv_p1x:           .word 0       ; curve endpoint p1
 cv_p1y:           .byte 0
 cbb_v:            .word 0       ; curve bbox fold scratch
+pg_count:         .byte 0       ; polygon tool vertex count (1..32 while active)
+pg_i:             .byte 0
+pg_j:             .byte 0
 
 tx_active:        .byte 0       ; text tool: 1 = cursor placed / typing
 tx_col:           .byte 0

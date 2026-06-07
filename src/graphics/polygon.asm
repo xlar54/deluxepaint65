@@ -38,7 +38,6 @@ draw_polygon:
 _pg_exit:
         rts
 
-
 ;---------------------------------------------------------------------------------------
 ; _pg_calc_vertices (unchanged)
 ;---------------------------------------------------------------------------------------
@@ -648,3 +647,30 @@ _pg_vx:
 _pg_vy:
         .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
         .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+poly_vx = draw_polygon._pg_vx
+poly_vy = draw_polygon._pg_vy
+
+;=======================================================================================
+; draw_polygon_vertices - Draw the caller-provided vertex list in poly_vx/poly_vy.
+; Input: poly_sides (3-32), poly_col, poly_grad, Carry clear=outline / set=filled.
+; Used by the paint Polygon tool, whose corners are interactive rather than regular.
+;=======================================================================================
+draw_polygon_vertices:
+        lda #0
+        rol
+        sta draw_polygon._pg_fill
+
+        lda poly_sides
+        cmp #3
+        bcc _pgv_exit
+        cmp #33
+        bcs _pgv_exit
+
+        lda draw_polygon._pg_fill
+        bne +
+        jsr draw_polygon._pg_draw_outline
+        rts
++       jsr draw_polygon._pg_draw_filled
+_pgv_exit:
+        rts

@@ -53,7 +53,7 @@ undo_perform:
         jsr mag_leave
 
 _up_swap:
-        jsr tool_clear_edit_state
+        jsr tool_cancel_edit
 
         ; current visible page -> temp
         lda #<CHAR_DATA

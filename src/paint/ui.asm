@@ -1029,6 +1029,7 @@ ui_handle_click:
         bcc _uhc_done
         cmp #TOOL_ROW0_Y
         bcs _uhc_tools
+        jsr tool_cancel_edit
         jsr ui_handle_brush_click
         rts
 
@@ -1079,6 +1080,7 @@ _uhc_col0:
         beq _uhc_seltool
         jsr mag_leave
 _uhc_seltool:
+        jsr tool_cancel_edit
         lda uhc_tmp
         cmp #TOOL_CFREEHAND
         bne _uhc_storetool
@@ -1102,12 +1104,14 @@ _uhc_splitshape:
         jsr ui_tools_all
         rts
 _uhc_grid:
+        jsr tool_cancel_edit
         lda grid_on
         eor #1
         sta grid_on
         jsr ui_tools_all
         rts
 _uhc_sym:
+        jsr tool_cancel_edit
         lda sym_on              ; symmetry is a toggle, not a draw tool
         eor #1
         sta sym_on
@@ -1116,6 +1120,7 @@ _uhc_sym:
 _uhc_mag:
         jmp mag_toggle          ; magnify is modal: arm pick / exit (tools.asm)
 _uhc_zoom:
+        jsr tool_cancel_edit
         jsr mag_zoom_in
         jsr ui_tools_all
         rts
@@ -1174,6 +1179,8 @@ _uhc_pcol0:
         lda uhc_tmp
         cmp #PAL_COUNT
         bcs _uhc_done
+        jsr tool_cancel_edit
+        lda uhc_tmp
         sta cur_fg
         jsr ui_colorind
 _uhc_done:
@@ -1352,6 +1359,8 @@ _uhr_col0:
         ldx uhc_tmp
         cpx #TOOL_COUNT
         bcs _uhr_done
+        jsr tool_cancel_edit
+        ldx uhc_tmp
         cpx #TOOL_ZOOM
         beq _uhr_zoomout
         cpx #TOOL_LINE
@@ -1401,7 +1410,6 @@ _uhr_splitdraw:
 _uhr_restore_brush:
         lda custom_brush_valid
         beq _uhr_done
-        jsr tool_clear_edit_state
         lda #BRUSH_CUSTOM
         sta brush_shape
         lda #TOOL_DFREEHAND
