@@ -1,0 +1,121 @@
+;=======================================================================================
+; Boot asset loading.
+;
+; Small resident loader patterned after mega-simcity: KERNAL-LOAD a PRG into a
+; chip-RAM staging buffer, then enhanced-DMA the PRG body into an Attic slot.
+; Keep KERNAL calls here at boot, before 40MHz/video setup.
+;=======================================================================================
+
+ASSET_LOAD_RETRIES = 3
+
+assets_boot_load:
+        jsr asset_load_uifont
+        bcs _abl_uifont_failed
+        lda #1
+        sta asset_uifont_ready
+        rts
+_abl_uifont_failed:
+        lda #0
+        sta asset_uifont_ready
+        rts
+
+asset_load_uifont:
+        lda #<uifont_name
+        sta asset_name_ptr
+        lda #>uifont_name
+        sta asset_name_ptr+1
+        lda #uifont_name_end - uifont_name
+        sta asset_name_len
+        lda #<UI_FONT_ASSET_SIZE
+        sta asset_size
+        lda #>UI_FONT_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_UI_FONT_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_UI_FONT_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_UI_FONT_BANK
+        sta asset_dst_bank
+        lda #ATTIC_UI_FONT_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+;---------------------------------------------------------------------------------------
+; asset_load_to_attic
+;
+; Inputs are the asset_* variables below. Returns carry clear on success, carry set on
+; failed KERNAL load. The disk file is a PRG; its two-byte load header is skipped when
+; DMAing the body to Attic.
+;---------------------------------------------------------------------------------------
+asset_load_to_attic:
+        lda #ASSET_LOAD_RETRIES
+        sta asset_retries
+_alt_attempt:
+        lda #ASSET_STAGE_BANK           ; data bank for load target
+        ldx #$00                        ; filename bank = resident bank 0
+        jsr KERNAL_SETBNK
+        lda #0
+        ldx #8
+        ldy #0
+        jsr KERNAL_SETLFS
+        lda asset_name_len
+        ldx asset_name_ptr
+        ldy asset_name_ptr+1
+        jsr KERNAL_SETNAM
+        lda #$40                        ; load to X/Y instead of PRG header address
+        ldx #<ASSET_STAGE_ADDR
+        ldy #>ASSET_STAGE_ADDR
+        jsr KERNAL_LOAD
+        bcc _alt_loaded
+        dec asset_retries
+        bne _alt_attempt
+        sec
+        rts
+
+_alt_loaded:
+        lda asset_size
+        sta _alt_dma_count
+        lda asset_size+1
+        sta _alt_dma_count+1
+        lda asset_dst_addr
+        sta _alt_dma_dst
+        lda asset_dst_addr+1
+        sta _alt_dma_dst+1
+        lda asset_dst_bank
+        sta _alt_dma_dst_bank
+        lda asset_dst_mb
+        sta _alt_dma_dst_mb
+
+        lda #$00
+        sta $D707
+        .byte $80, $00                  ; source megabyte = chip RAM
+        .byte $81
+_alt_dma_dst_mb:
+        .byte $00                       ; destination megabyte (self-modified)
+        .byte $00                       ; end of options
+        .byte $00                       ; command = COPY
+_alt_dma_count:
+        .word 0                         ; body byte count (self-modified)
+        .word ASSET_STAGE_ADDR + 2      ; skip PRG load-address header
+        .byte ASSET_STAGE_BANK          ; source bank
+_alt_dma_dst:
+        .word 0                         ; destination address (self-modified)
+_alt_dma_dst_bank:
+        .byte 0                         ; destination bank (self-modified)
+        .byte $00                       ; command high
+        .word $0000                     ; modulo
+        clc
+        rts
+
+uifont_name:
+        .text "uifont"
+uifont_name_end:
+
+asset_name_ptr:         .word 0
+asset_name_len:         .byte 0
+asset_size:             .word 0
+asset_dst_addr:         .word 0
+asset_dst_bank:         .byte 0
+asset_dst_mb:           .byte 0
+asset_retries:          .byte 0
+asset_uifont_ready:     .byte 0

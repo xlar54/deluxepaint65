@@ -1,0 +1,134 @@
+;=======================================================================================
+; paint/pointer.asm - Hardware mouse pointer (VIC-IV sprite 0).
+;
+; A sprite pointer floats over the bitmap canvas without touching pixel data
+; (no save/restore-under-cursor needed). Uses the VIC-IV relocatable sprite
+; pointer block: VIC4_SPRPTRBNK bit7 enables 16-bit pointers, the pointer table
+; lives in bank 0 here, and entry 0 = (arrow shape address / 64).
+;=======================================================================================
+
+;---------------------------------------------------------------------------------------
+; pointer_sprite_init
+;---------------------------------------------------------------------------------------
+pointer_sprite_init:
+        ; Make sure VIC-IV extended registers ($D05F/$D06C-E/$D077-8) are writable.
+        lda #$47
+        sta VIC4_KEY
+        lda #$53
+        sta VIC4_KEY
+
+        ; sprite 0: clear X bit8 (MSB) and the VIC4 bit9, no expand/multicolor,
+        ; drawn in front of the foreground.
+        lda SPRITE_X_MSB
+        and #%11111110
+        sta SPRITE_X_MSB
+        lda VIC4_SPRXMSB9
+        and #%11111110
+        sta VIC4_SPRXMSB9
+        ; clear sprite-0 Y high bits (bit8/bit9) -- garbage here flings the
+        ; pointer off-screen vertically.
+        lda VIC4_SPRYMSB8
+        and #%11111110
+        sta VIC4_SPRYMSB8
+        lda VIC4_SPRYMSB9
+        and #%11111110
+        sta VIC4_SPRYMSB9
+        lda SPRITE_X_EXPAND
+        and #%11111110
+        sta SPRITE_X_EXPAND
+        lda SPRITE_Y_EXPAND
+        and #%11111110
+        sta SPRITE_Y_EXPAND
+        lda SPRITE_MULTICOLOR
+        and #%11111110
+        sta SPRITE_MULTICOLOR
+        lda SPRITE_PRIORITY
+        and #%11111110
+        sta SPRITE_PRIORITY
+
+        lda #$0F                ; white arrow
+        sta SPRITE0_COLOR
+
+        ; Relocatable sprite-pointer block -> paint_sprite_ptrs in bank 0.
+        lda #<paint_sprite_ptrs
+        sta VIC4_SPRPTRADRLSB
+        lda #>paint_sprite_ptrs
+        sta VIC4_SPRPTRADRMSB
+        lda #$80                ; bit7 = enable 16-bit pointers, megabyte 0
+        sta VIC4_SPRPTRBNK
+
+        lda #<(pointer_shape / 64)
+        sta paint_sprite_ptrs
+        lda #>(pointer_shape / 64)
+        sta paint_sprite_ptrs+1
+
+        ; enable sprite 0 only
+        lda SPRITE_ENABLE
+        ora #%00000001
+        sta SPRITE_ENABLE
+        jsr pointer_position
+        rts
+
+;---------------------------------------------------------------------------------------
+; pointer_position - sprite 0 = mouse pixel + screen offset
+;---------------------------------------------------------------------------------------
+pointer_position:
+        clc
+        lda mouse_x
+        adc #SPRITE_SCREEN_X
+        sta SPRITE0_X
+        lda mouse_x+1
+        adc #0
+        ; X bit8 -> SPRITE_X_MSB bit0
+        lsr a                   ; bit0 of high byte -> carry
+        bcc _pp_clr8
+        lda SPRITE_X_MSB
+        ora #%00000001
+        sta SPRITE_X_MSB
+        bra _pp_y
+_pp_clr8:
+        lda SPRITE_X_MSB
+        and #%11111110
+        sta SPRITE_X_MSB
+_pp_y:
+        clc
+        lda mouse_y
+        adc #SPRITE_SCREEN_Y
+        sta SPRITE0_Y
+        rts
+
+;---------------------------------------------------------------------------------------
+; Sprite pointer table (2 bytes per sprite; only sprite 0 used) + arrow shape.
+; Shape must be 64-byte aligned so (addr/64) is exact.
+;---------------------------------------------------------------------------------------
+        .align 16               ; VIC-IV relocatable sprite pointer block is 16 bytes
+paint_sprite_ptrs:
+        .word 0                 ; sprite 0 shape index (set at init)
+        .word 0,0,0,0,0,0,0     ; sprites 1..7 (unused)
+
+        .align 64
+pointer_shape:
+        ; Classic top-left arrow cursor (24 wide x 21 tall, 1bpp, hotspot 0,0).
+        ; Solid triangle head (rows 0-9) with a diagonal tail (rows 10-16).
+        .byte %10000000,%00000000,%00000000   ; X
+        .byte %11000000,%00000000,%00000000   ; XX
+        .byte %11100000,%00000000,%00000000   ; XXX
+        .byte %11110000,%00000000,%00000000   ; XXXX
+        .byte %11111000,%00000000,%00000000   ; XXXXX
+        .byte %11111100,%00000000,%00000000   ; XXXXXX
+        .byte %11111110,%00000000,%00000000   ; XXXXXXX
+        .byte %11111111,%00000000,%00000000   ; XXXXXXXX
+        .byte %11111111,%10000000,%00000000   ; XXXXXXXXX
+        .byte %11111111,%11000000,%00000000   ; XXXXXXXXXX
+        .byte %11111000,%00000000,%00000000   ; XXXXX     (notch -> tail begins)
+        .byte %11011100,%00000000,%00000000   ; XX.XXX
+        .byte %10001110,%00000000,%00000000   ; X...XXX
+        .byte %00000111,%00000000,%00000000   ; .....XXX
+        .byte %00000011,%10000000,%00000000   ; ......XXX
+        .byte %00000001,%10000000,%00000000   ; .......XX
+        .byte %00000000,%11000000,%00000000   ; ........XX
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte 0                 ; pad to 64 bytes

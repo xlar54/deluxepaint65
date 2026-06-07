@@ -1,0 +1,30 @@
+# Paint Overlays
+
+This folder is for DeluxePaint 65 modal overlays that run in the shared
+`$A000-$AFFF` resident overlay window, following the `src/simcity/overlays/`
+pattern.
+
+Each overlay is assembled as its own PRG with:
+
+```asm
+        .cpu "45gs02"
+        .include "../../target/main.lbl"
+        * = OVR_WINDOW_ADDR
+```
+
+The label import gives the overlay access to resident symbols from
+`src/main.asm`, including shared constants, state variables, drawing helpers,
+and the overlay window constants. Keep overlay entry points at the start of the
+file so a resident invoker can DMA the overlay into `OVR_WINDOW_ADDR` and
+`jmp OVR_WINDOW_ADDR`, just like the mega-simcity overlays.
+
+Rules:
+- Overlay code/data must fit within `OVR_WINDOW_SIZE` (`$1000` bytes).
+- Preserve resident state unless the overlay's contract says otherwise.
+- Return with `rts` when the modal action is complete.
+- Do not assume an overlay remains resident after returning; the next overlay
+  may overwrite `$A000`.
+
+Planned paint overlay candidates include file/load/save requesters, menus,
+brush modes, stencil/range tools, text options, and larger tool configuration
+panels.

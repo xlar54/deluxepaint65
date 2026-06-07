@@ -1,0 +1,10 @@
+target/
+*.d81
+*.lbl
+*.lst
+64tass.exe
+c1541.exe
+
+# Reference-only material, not part of the build
+src/simcity/
+tools/

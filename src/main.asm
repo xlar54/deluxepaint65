@@ -1,0 +1,288 @@
+;=======================================================================================
+; DIGIPAINT 65 - Main resident entry point
+;
+; A Digi-Paint 3 style paint program for the MEGA65.
+;
+; MEMORY MAP (overlay-ready; see README / ARCHITECTURE):
+;   $2001-$9FFF  Resident program: this file + paint modules + graphics library.
+;                MUST stay below the overlay window -- guarded by .cerror at EOF.
+;   $A000-$AFFF  OVERLAY WINDOW (OVR_WINDOW_*). One overlay at a time is DMA'd
+;                here from its Attic slot and JMP'd into; it runs modal and RTSes
+;                back. (Milestone 1 uses no overlays yet, but the window is
+;                reserved so resident code never grows into it.)
+;   $10000-$11FFF RESERVED: C65 KERNAL DOS variables (clobbered by disk I/O) - DO NOT USE.
+;   $12000       Screen RAM (char-code map for FCM bitmap mode); ends ~$13574 (80-col).
+;   $1F800-$1FFFF C65 colour-RAM window (first 2K of colour RAM) - avoid.
+;   $40000       Canvas: 320x200 256-colour bitmap framebuffer (64000 bytes).
+;   $50000       Magnify/preview snapshot page (spare); colour RAM lives at $FF80000.
+;   $80xxxxx     Attic megabyte slots holding staged overlay PRGs (future).
+;   $8010000     Attic undo page: one full framebuffer for the last paint action.
+;=======================================================================================
+
+        .cpu "45gs02"
+        .include "assets/ui_font_layout.asm"
+
+;=======================================================================================
+; Hardware constants (shared with the graphics library, mirrors src/main.asm)
+;=======================================================================================
+BORDERCOL               = $D020
+BACKCOL                 = $D021
+VIC4_KEY                = $D02F
+VIC3_MMAP_CTRL          = $D030
+VIC3_PAL_RAM_BIT        = $04
+VIC3_CTRL               = $D031
+CPU_40MHZ_BIT           = $40
+VIC_TBDRPOS             = $D048
+VIC_BBDRPOS             = $D049
+VIC4_CTRL               = $D054
+VIC4_LINESTPLSB         = $D058
+VIC4_LINESTPMSB         = $D059
+VIC_SDBDRWD             = $D05C
+VIC4_HOTREGS            = $D05D
+VIC4_SCRNPTRLSB         = $D060
+VIC4_SCRNPTRMSB         = $D061
+VIC4_SCRBPTRBNK         = $D062
+VIC4_COLPTRLSB          = $D064
+VIC4_COLPTRMSB          = $D065
+VIC4_TEXTXPOS           = $D04C
+VIC4_TEXTYPOS           = $D04E
+VIC4_CHRCOUNT           = $D05E
+VIC4_DISPROWS           = $D07B
+
+; Hardware math registers (used by the graphics library)
+MULTINA     = $D770
+MULTINB     = $D774
+MULTOUT     = $D778
+DIVOUT      = $D768
+DIVBUSY     = $D70F
+
+; VIC-IV sprite registers (hardware mouse pointer = sprite 0)
+SPRITE0_X               = $D000
+SPRITE0_Y               = $D001
+SPRITE_X_MSB            = $D010
+SPRITE_ENABLE           = $D015
+SPRITE_Y_EXPAND         = $D017
+SPRITE_PRIORITY         = $D01B
+SPRITE_MULTICOLOR       = $D01C
+SPRITE_X_EXPAND         = $D01D
+SPRITE0_COLOR           = $D027
+VIC4_SPRXMSB9           = $D05F
+VIC4_SPRPTRADRLSB       = $D06C
+VIC4_SPRPTRADRMSB       = $D06D
+VIC4_SPRPTRBNK          = $D06E
+VIC4_SPRYMSB8           = $D077
+VIC4_SPRYMSB9           = $D078
+
+; CIA1 / POT (1351-compatible mouse on control port 1)
+CIA1_PORT_A             = $DC00
+CIA1_PORT_B             = $DC01
+CIA1_DDRA               = $DC02
+CIA1_DDRB               = $DC03
+M65_POT_PORT_A_X        = $D620
+M65_POT_PORT_A_Y        = $D621
+
+; Screen RAM (FCM char-code map). MUST avoid $10000-$11FFF (reserved for C65 KERNAL
+; DOS variables - clobbered by any disk I/O) and $1F800-$1FFFF (C65 colour-RAM window).
+; Placed at $12000 (free, just past the DOS area; 80-col map = 5500 bytes -> ends $13574).
+SCREEN_RAM              = $12000
+CHAR_DATA               = $40000        ; bitmap framebuffer base (the canvas)
+CHAR_CODE_BASE          = $1000         ; $40000/64
+PTR                     = $FC           ; 4-byte zero-page pointer (graphics lib)
+
+; KERNAL calls used only by the boot asset loader.
+KERNAL_SETBNK           = $FF6B
+KERNAL_SETLFS           = $FFBA
+KERNAL_SETNAM           = $FFBD
+KERNAL_LOAD             = $FFD5
+
+; Boot asset staging and Attic slots.
+ASSET_STAGE_BANK        = $05           ; $50000 staging, before snapshot use
+ASSET_STAGE_ADDR        = $0000
+ATTIC_UI_FONT_MB        = $80
+ATTIC_UI_FONT_BANK      = $00
+ATTIC_UI_FONT_ADDR      = $0000
+ATTIC_UI_FONT_PHYS      = $8000000
+ATTIC_UNDO_MB           = $80
+ATTIC_UNDO_BANK         = $01
+ATTIC_UNDO_ADDR         = $0000
+ATTIC_UNDO_PHYS         = $8010000
+
+; Screen modes (graphics library)
+MODE_BASIC      = 0
+MODE_TEXT40     = 1
+MODE_TEXT80     = 2
+MODE_BITMAP40   = 3
+MODE_BITMAP80   = 4
+MODE_NCM40      = 5
+MODE_NCM80      = 6
+
+;=======================================================================================
+; Overlay window + Attic slots (reserved now; populated as overlays are added)
+;=======================================================================================
+OVR_WINDOW_ADDR         = $A000
+OVR_WINDOW_SIZE         = $1000         ; 4 KB CPU window shared by every overlay
+
+; Screen geometry (DeluxePaint IV layout) lives in paint/layout.asm, included
+; with the paint modules below.
+
+; Sprite pointer placement: VIC sprite coords = canvas pixel + these offsets.
+SPRITE_SCREEN_X         = $18           ; 24 = standard sprite-X at screen left edge
+SPRITE_SCREEN_Y         = 50
+
+;=======================================================================================
+; BASIC stub : SYS 8210 ($2012)
+;=======================================================================================
+        * = $2001
+        .word (+), 2025
+        .byte $fe, $02, $30             ; BANK 0
+        .byte ':'
+        .byte $9e                       ; SYS
+        .text "8210"
+        .byte 0
++       .word 0
+
+        * = $2012
+
+;=======================================================================================
+; main entry
+;=======================================================================================
+main:
+        cld
+        cli
+        jsr assets_boot_load
+        sei
+        jsr enable_40mhz
+
+        ; Bring up the 320x200 256-colour bitmap canvas (clears to colour 0).
+        lda #MODE_BITMAP40
+        jsr set_screen_mode
+        jsr restore_default_palette     ; standard 16 colours visible as 0..15
+        jsr canvas_mode_init            ; active canvas mode descriptor = Lo-Res FCM8
+
+        lda #$00
+        sta BORDERCOL
+        sta BACKCOL
+
+        ; Paint state + UI.
+        jsr paint_state_init
+        jsr ui_draw                     ; DeluxePaint chrome (titlebar, toolbox, palette)
+        jsr mouse_init
+        jsr pointer_sprite_init
+
+main_loop:
+        ; Poll the mouse while the previous frame is still on screen, so the whole
+        ; vblank window is free for the expensive restore+redraw below.
+        jsr mouse_poll
+        jsr pointer_position            ; reflect mouse onto sprite 0
+
+        jsr wait_raster                 ; now enter vblank, then mutate the page
+
+        ; --- left-click (edge): toolbar select / actions / palette (x >= TOOLBOX_X) ---
+        lda mouse_left_click
+        beq _ml_rclick
+        lda mouse_y
+        cmp #TITLEBAR_H
+        bcc _ml_rclick                  ; titlebar/menu: handled elsewhere (later)
+        lda mouse_x+1
+        cmp #>TOOLBOX_X
+        bcc _ml_rclick                  ; x < 256 -> canvas
+        bne _ml_uihc                    ; x >= 512 (n/a) -> toolbar
+        lda mouse_x
+        cmp #<TOOLBOX_X
+        bcc _ml_rclick                  ; x < TOOLBOX_X -> canvas
+_ml_uihc:
+        jsr ui_handle_click             ; x >= TOOLBOX_X -> toolbar (select / actions / palette)
+
+_ml_rclick:
+        ; --- right-click on the toolbar: toggle fill for the tool icon ---
+        lda mouse_right_click
+        beq _ml_tool
+        lda mouse_y
+        cmp #TITLEBAR_H
+        bcc _ml_tool
+        lda mouse_x+1
+        cmp #>TOOLBOX_X
+        bcc _ml_tool
+        bne _ml_rdo
+        lda mouse_x
+        cmp #<TOOLBOX_X
+        bcc _ml_tool
+_ml_rdo:
+        jsr ui_handle_rclick
+
+_ml_tool:
+        ; --- canvas tool interaction (freehand / shapes / fill) ---
+        jsr tool_handle
+        jmp main_loop
+
+;---------------------------------------------------------------------------------------
+; enable_40mhz - full 40MHz mode
+;---------------------------------------------------------------------------------------
+enable_40mhz:
+        lda #65
+        sta $00
+        lda #$47
+        sta VIC4_KEY
+        lda #$53
+        sta VIC4_KEY
+        lda #CPU_40MHZ_BIT
+        tsb VIC3_CTRL
+        lda #$80
+        tsb VIC4_HOTREGS
+        rts
+
+;---------------------------------------------------------------------------------------
+; wait_raster - sync each frame to the start of vertical blank (raster >= 256).
+;
+; The shape tools restore + redraw the whole 64000-byte canvas page every frame
+; while a drag is in progress. If that happens mid-canvas it races the raster beam
+; and the lower part of shapes tears/drops out. Syncing to vblank gives the loop
+; the whole blank + top border (~7ms) to finish the restore+redraw before the beam
+; scans the canvas, so the display stays clean during drags.
+;
+; $D011 bit 7 = raster bit 8 (VIC-II/III compat); set when raster >= 256, which is
+; safely below the ~200-line PAL display window.
+;---------------------------------------------------------------------------------------
+wait_raster:
+_wr_inview:
+        lda $D011
+        bmi _wr_inview          ; still in vblank from last frame -> let it pass
+_wr_wait:
+        lda $D011
+        bpl _wr_wait            ; wait for raster to re-enter vblank (>= 256)
+        rts
+
+;=======================================================================================
+; Paint modules
+;=======================================================================================
+        .include "paint/assets.asm"
+        .include "paint/canvas_mode.asm"
+        .include "paint/layout.asm"
+        .include "paint/state.asm"
+        .include "paint/mouse.asm"
+        .include "paint/pointer.asm"
+        .include "paint/canvas.asm"
+        .include "paint/tools.asm"
+        .include "paint/undo.asm"
+        .include "paint/ui.asm"
+
+;=======================================================================================
+; Graphics library (canvas engine)
+;=======================================================================================
+        .include "graphics/fcm.asm"
+        .include "graphics/ncm.asm"             ; set_screen_mode statically references NCM routines
+        .include "graphics/bitmap.asm"
+        .include "graphics/rectangle.asm"
+        .include "graphics/circle.asm"
+        .include "graphics/ellipse.asm"
+        .include "graphics/polygon.asm"
+        .include "graphics/curve.asm"
+        .include "graphics/floodfill.asm"
+        .include "graphics/gradient.asm"
+        .include "graphics/gradfill.asm"
+        .include "graphics/text.asm"
+
+;=======================================================================================
+; Build-time guard: resident code must not grow into the overlay window at $A000.
+;=======================================================================================
+        .cerror * > OVR_WINDOW_ADDR, "resident code grew past OVR_WINDOW_ADDR ($A000); scuttle a feature to an overlay"
