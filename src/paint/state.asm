@@ -29,6 +29,19 @@ BRUSH_SQUARE    = 1
 BRUSH_SPARSE    = 2
 BRUSH_CUSTOM    = 3
 
+FILL_TYPE_SOLID      = 0        ; implemented fill type: flat fg/bg colour
+FILL_TYPE_BRUSH      = 1        ; UI state first; drawing support comes later
+FILL_TYPE_PERSPECT   = 2
+FILL_TYPE_PATTERN    = 3
+FILL_TYPE_FROMBRUSH  = 4
+
+FILL_GRAD_H          = 0
+FILL_GRAD_V          = 1
+FILL_GRAD_LINE       = 2
+FILL_GRAD_SHAPE      = 3
+FILL_GRAD_CIR        = 4
+FILL_GRAD_CON        = 5
+
 ;---------------------------------------------------------------------------------------
 ; paint_state_init - establish defaults
 ;---------------------------------------------------------------------------------------
@@ -57,6 +70,14 @@ paint_state_init:
         lda #0                  ; default spacing = every pixel
         sta spacing_idx
         jsr spacing_load
+        lda #FILL_TYPE_SOLID
+        sta fill_type_mode
+        sta gf_mode             ; solid fill means no gradient dispatcher
+        sta fill_type_wrap
+        sta fill_type_random
+        sta fill_type_dither
+        sta fill_type_grad
+        sta fill_type_apply
         lda #0                  ; default DPaint brush: single pixel
         sta brush_size
         ; clear per-tool filled/unfilled flags
@@ -103,5 +124,11 @@ air_dabs:      .byte 6          ; brush dabs per frame
 spacing_idx:   .byte 0          ; line/shape spacing preset index
 spacing_every: .byte 1          ; stamp every Nth Bresenham point
 mag_on:         .byte 0         ; magnify (fat-bits) mode active
+fill_type_mode: .byte FILL_TYPE_SOLID ; current Fill Type requester mode
+fill_type_wrap: .byte 0         ; Fill Type Wrap toggle
+fill_type_random: .byte 0       ; random dither toggle
+fill_type_dither: .byte 0       ; simple dither on/off for now
+fill_type_grad: .byte FILL_GRAD_H ; selected range/gradient direction
+fill_type_apply: .byte 0        ; nonzero while paint tools apply Fill Type
 ; per-tool filled(1)/unfilled(0) flag (indexed by TOOL_*; 16 entries)
 shape_fill:      .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

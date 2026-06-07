@@ -24,7 +24,11 @@ Rules:
 - Return with `rts` when the modal action is complete.
 - Do not assume an overlay remains resident after returning; the next overlay
   may overwrite `$A000`.
+- Use the resident `paint/modal.asm` helpers for requester/menu chrome:
+  set `modal_x/modal_y/modal_w/modal_h`, call `modal_save_under`,
+  draw with `modal_bevel_box`, `modal_rect`, and `modal_draw_text_zp`,
+  then call `modal_restore_under`.
 
-Planned paint overlay candidates include file/load/save requesters, menus,
-brush modes, stencil/range tools, text options, and larger tool configuration
-panels.
+Current requester overlays include `ovr-about` and `ovr-fill`. Planned paint
+overlay candidates include file/load/save requesters, brush modes, stencil/range
+tools, text options, and larger tool configuration panels.

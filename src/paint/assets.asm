@@ -10,13 +10,31 @@ ASSET_LOAD_RETRIES = 3
 
 assets_boot_load:
         jsr asset_load_uifont
-        bcs _abl_uifont_failed
+        bcs _abl_uifont_done
         lda #1
         sta asset_uifont_ready
-        rts
-_abl_uifont_failed:
+        bra _abl_about
+_abl_uifont_done:
         lda #0
         sta asset_uifont_ready
+_abl_about:
+        jsr asset_load_ovr_about
+        bcs _abl_about_failed
+        lda #1
+        sta asset_ovr_about_ready
+        bra _abl_filltype
+_abl_about_failed:
+        lda #0
+        sta asset_ovr_about_ready
+_abl_filltype:
+        jsr asset_load_ovr_filltype
+        bcs _abl_filltype_failed
+        lda #1
+        sta asset_ovr_filltype_ready
+        rts
+_abl_filltype_failed:
+        lda #0
+        sta asset_ovr_filltype_ready
         rts
 
 asset_load_uifont:
@@ -37,6 +55,48 @@ asset_load_uifont:
         lda #ATTIC_UI_FONT_BANK
         sta asset_dst_bank
         lda #ATTIC_UI_FONT_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+asset_load_ovr_about:
+        lda #<ovr_about_name
+        sta asset_name_ptr
+        lda #>ovr_about_name
+        sta asset_name_ptr+1
+        lda #ovr_about_name_end - ovr_about_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_ABOUT_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_ABOUT_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_ABOUT_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_ABOUT_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+asset_load_ovr_filltype:
+        lda #<ovr_filltype_name
+        sta asset_name_ptr
+        lda #>ovr_filltype_name
+        sta asset_name_ptr+1
+        lda #ovr_filltype_name_end - ovr_filltype_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_FILLTYPE_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_FILLTYPE_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_FILLTYPE_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_FILLTYPE_MB
         sta asset_dst_mb
         jmp asset_load_to_attic
 
@@ -111,6 +171,14 @@ uifont_name:
         .text "uifont"
 uifont_name_end:
 
+ovr_about_name:
+        .text "ovr-about"
+ovr_about_name_end:
+
+ovr_filltype_name:
+        .text "ovr-fill"
+ovr_filltype_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -119,3 +187,5 @@ asset_dst_bank:         .byte 0
 asset_dst_mb:           .byte 0
 asset_retries:          .byte 0
 asset_uifont_ready:     .byte 0
+asset_ovr_about_ready:  .byte 0
+asset_ovr_filltype_ready: .byte 0

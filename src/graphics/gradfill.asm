@@ -48,6 +48,7 @@ _gf_cos:     .byte 0        ; |cos(angle)| (0-255 from sine table)
 _gf_sin:     .byte 0        ; |sin(angle)| (0-255 from sine table)
 _gf_cos_neg: .byte 0        ; $FF if cos is negative, $00 if positive
 _gf_sin_neg: .byte 0        ; $FF if sin is negative, $00 if positive
+_gf_pat_alt: .byte 0        ; alternate colour for pattern fill
 
 
 ;=======================================================================================
@@ -62,9 +63,88 @@ _gf_sin_neg: .byte 0        ; $FF if sin is negative, $00 if positive
 _gf_dispatch:
         lda _gf_mode
         bne _gf_go_grad
+        lda fill_type_apply
+        beq _gf_go_solid
+        lda fill_type_mode
+        cmp #FILL_TYPE_PATTERN
+        beq _gf_go_pattern
+_gf_go_solid:
         jmp draw_line           ; tail call to normal line drawing
+_gf_go_pattern:
+        jmp _gf_pattern_hline
 _gf_go_grad:
         jmp _gf_fill_hline     ; tail call to gradient fill
+
+;=======================================================================================
+; _gf_pattern_hline - Draw a simple 2x2 checker pattern span.
+;
+; Pattern uses line_col plus the opposite current colour. If line_col is cur_fg, the
+; second colour is cur_bg; otherwise the second colour is cur_fg. This keeps right-button
+; fills visibly inverted while leaving unsupported Fill Type modes solid.
+;=======================================================================================
+_gf_pattern_hline:
+        ; --- Compute span = line_x1 - line_x0 + 1 ---
+        sec
+        lda line_x1
+        sbc line_x0
+        sta _gf_span
+        lda line_x1+1
+        sbc line_x0+1
+        sta _gf_span+1
+        bmi _gf_pat_done
+        inc _gf_span
+        bne +
+        inc _gf_span+1
++
+        lda line_x0
+        sta _gf_cur_x
+        lda line_x0+1
+        sta _gf_cur_x+1
+
+        lda line_col
+        cmp cur_fg
+        bne _gf_pat_alt_fg
+        lda cur_bg
+        bra _gf_pat_alt_store
+_gf_pat_alt_fg:
+        lda cur_fg
+_gf_pat_alt_store:
+        sta _gf_pat_alt
+
+_gf_pat_loop:
+        lda _gf_cur_x
+        eor line_y0
+        and #$02
+        beq _gf_pat_primary
+        lda _gf_pat_alt
+        bra _gf_pat_setcol
+_gf_pat_primary:
+        lda line_col
+_gf_pat_setcol:
+        sta plot_col
+
+        lda _gf_cur_x
+        sta plot_x
+        lda _gf_cur_x+1
+        sta plot_x+1
+        lda line_y0
+        sta plot_y
+        jsr plot_pixel
+
+        inc _gf_cur_x
+        bne +
+        inc _gf_cur_x+1
++
+        lda _gf_span
+        bne +
+        dec _gf_span+1
++      dec _gf_span
+        lda _gf_span
+        ora _gf_span+1
+        bne _gf_pat_loop
+
+_gf_pat_done:
+        rts
 
 
 ;=======================================================================================

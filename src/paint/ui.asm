@@ -1324,7 +1324,8 @@ _uhbc_done:
 
 ;=======================================================================================
 ; ui_handle_rclick - right-click in the toolbar:
-; Line cycles spacing presets; Airbrush cycles nozzle presets; Zoom shrinks scale.
+; Outline tools cycle spacing presets. Fill and filled-shape tools open Fill Type.
+; Airbrush cycles nozzle presets; Zoom shrinks scale.
 ;=======================================================================================
 ui_handle_rclick:
         lda mouse_y
@@ -1363,6 +1364,10 @@ _uhr_col0:
         ldx uhc_tmp
         cpx #TOOL_ZOOM
         beq _uhr_zoomout
+        cpx #TOOL_FILL
+        beq _uhr_filltype
+        cpx #TOOL_CFREEHAND
+        beq _uhr_cfreehand
         cpx #TOOL_LINE
         beq _uhr_spacing
         cpx #TOOL_CURVE
@@ -1398,15 +1403,29 @@ _uhr_gridcycle:
         jsr grid_cycle_spacing
         jsr ui_tools_all
         rts
+_uhr_filltype:
+        jsr ovr_filltype_invoke
+        jsr ui_tools_all
+        rts
+_uhr_cfreehand:
+        jsr ui_select_cfreehand
+        lda cfreehand_fill
+        bne _uhr_filltype
+        jsr spacing_cycle
+        jsr ui_tools_all
+        rts
 _uhr_splitshape:
         jsr ui_select_split_shape
         ldx uhc_tmp
         lda shape_fill,x
-        bne _uhr_splitdraw
+        bne _uhr_split_filltype
         jsr spacing_cycle
 _uhr_splitdraw:
         jsr ui_tools_all
         rts
+_uhr_split_filltype:
+        jsr ovr_filltype_invoke
+        bra _uhr_splitdraw
 _uhr_restore_brush:
         lda custom_brush_valid
         beq _uhr_done

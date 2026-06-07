@@ -25,7 +25,9 @@ shape/brush tools, palette handling, and a DeluxePaint-style UI.
   at `$12000`. A hardware sprite (sprite 0) is the mouse pointer.
 - The **boot asset loader** loads PRG assets from disk into a `$50000` staging
   buffer, skips the PRG header, then DMAs the body into reserved Attic slots.
-  `uifont` is the first boot asset; the resident UI text renderer reads glyph rows from `$8000000`.
+  `uifont`, `ovr-about`, and `ovr-fill` are boot assets; the resident UI text
+  renderer reads glyph rows from `$8000000`, while requester overlays are staged
+  in `$8040000` 4KB slots.
 
 ## Repository layout
 - `src/main.asm` ??? DeluxePaint 65 entry point (resident).
@@ -43,9 +45,9 @@ shape/brush tools, palette handling, and a DeluxePaint-style UI.
 build.bat
 ```
 
-This assembles `src\assets\uifont.asm` and `src\main.asm`, then produces
-`target\deluxepaint65.d81` (the PRGs inside the image are `deluxepaint65`
-and `uifont`).
+This assembles `src\assets\uifont.asm`, `src\main.asm`, and the requester
+overlays, then produces `target\deluxepaint65.d81` (the PRGs inside the image
+are `deluxepaint65`, `uifont`, `ovr-about`, and `ovr-fill`).
 
 2. Run in the MEGA65 emulator:
 

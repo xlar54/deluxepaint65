@@ -8,8 +8,7 @@
 ;                MUST stay below the overlay window -- guarded by .cerror at EOF.
 ;   $A000-$AFFF  OVERLAY WINDOW (OVR_WINDOW_*). One overlay at a time is DMA'd
 ;                here from its Attic slot and JMP'd into; it runs modal and RTSes
-;                back. (Milestone 1 uses no overlays yet, but the window is
-;                reserved so resident code never grows into it.)
+;                back. Resident code is guarded so it never grows into it.
 ;   $10000-$11FFF RESERVED: C65 KERNAL DOS variables (clobbered by disk I/O) - DO NOT USE.
 ;   $12000       Screen RAM (char-code map for FCM bitmap mode); ends ~$13574 (80-col).
 ;   $1F800-$1FFFF C65 colour-RAM window (first 2K of colour RAM) - avoid.
@@ -18,6 +17,8 @@
 ;   $80xxxxx     Attic megabyte slots holding staged overlay PRGs (future).
 ;   $8010000     Attic undo page: one full framebuffer for the last paint action.
 ;   $8020000     Attic custom brush page: row-major captured brush pixels.
+;   $8030000     Modal save-under scratch for menus/requesters.
+;   $8040000     Overlay assets, 4KB slots (About, Fill Type, ...).
 ;=======================================================================================
 
         .cpu "45gs02"
@@ -112,6 +113,18 @@ ATTIC_CUSTOM_BRUSH_MB   = $80
 ATTIC_CUSTOM_BRUSH_BANK = $02
 ATTIC_CUSTOM_BRUSH_ADDR = $0000
 ATTIC_CUSTOM_BRUSH_PHYS = $8020000
+ATTIC_MODAL_SAVE_MB     = $80
+ATTIC_MODAL_SAVE_BANK   = $03
+ATTIC_MODAL_SAVE_ADDR   = $0000
+ATTIC_MODAL_SAVE_PHYS   = $8030000
+ATTIC_OVR_ABOUT_MB      = $80
+ATTIC_OVR_ABOUT_BANK    = $04
+ATTIC_OVR_ABOUT_ADDR    = $0000
+ATTIC_OVR_ABOUT_PHYS    = $8040000
+ATTIC_OVR_FILLTYPE_MB   = $80
+ATTIC_OVR_FILLTYPE_BANK = $04
+ATTIC_OVR_FILLTYPE_ADDR = $1000
+ATTIC_OVR_FILLTYPE_PHYS = $8041000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
@@ -127,6 +140,7 @@ MODE_NCM80      = 6
 ;=======================================================================================
 OVR_WINDOW_ADDR         = $A000
 OVR_WINDOW_SIZE         = $1000         ; 4 KB CPU window shared by every overlay
+OVR_ASSET_SIZE          = OVR_WINDOW_SIZE
 
 ; Screen geometry (DeluxePaint IV layout) lives in paint/layout.asm, included
 ; with the paint modules below.
@@ -277,6 +291,8 @@ _wr_wait:
         .include "paint/canvas.asm"
         .include "paint/tools.asm"
         .include "paint/undo.asm"
+        .include "paint/modal.asm"
+        .include "paint/overlays.asm"
         .include "paint/ui.asm"
         .include "paint/menu.asm"
 

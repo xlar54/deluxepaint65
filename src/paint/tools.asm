@@ -2389,8 +2389,10 @@ tool_polygon_commit:
         bra _tpc_done
 
 _tpc_filled:
+        jsr tool_fill_type_on
         sec
         jsr draw_polygon_vertices
+        jsr tool_fill_type_off
 
 _tpc_done:
         lda #0
@@ -3354,7 +3356,10 @@ _tdr_yh:
         bcs _tdr_filled
         jmp tool_spaced_rect_outline
 _tdr_filled:
-        jmp draw_rect
+        jsr tool_fill_type_on
+        sec
+        jsr draw_rect
+        jmp tool_fill_type_off
 
 _tds_circle:
         jsr tool_calc_dxdy
@@ -3399,7 +3404,10 @@ _tdc_rset:
         jsr draw_ellipse
         jmp tool_brush_outline_off
 _tdc_filled:
-        jmp draw_circle
+        jsr tool_fill_type_on
+        sec
+        jsr draw_circle
+        jmp tool_fill_type_off
 
 _tds_ellipse:
         jsr tool_calc_dxdy
@@ -3430,7 +3438,10 @@ _tde_rxset:
         jsr draw_ellipse
         jmp tool_brush_outline_off
 _tde_filled:
-        jmp draw_ellipse
+        jsr tool_fill_type_on
+        sec
+        jsr draw_ellipse
+        jmp tool_fill_type_off
 
 _tds_polygon:
         ; regular polygon: centre = anchor, radius = max(|dx|,|dy|) clamped 255
@@ -3467,7 +3478,10 @@ _tdpg_rset:
         jsr draw_polygon
         jmp tool_brush_outline_off
 _tdpg_filled:
-        jmp draw_polygon
+        jsr tool_fill_type_on
+        sec
+        jsr draw_polygon
+        jmp tool_fill_type_off
 
 ;---------------------------------------------------------------------------------------
 ; shape_outline_line - graphics-library outline hook.
@@ -3488,6 +3502,16 @@ tool_brush_outline_on:
 tool_brush_outline_off:
         lda #0
         sta tool_brush_outline
+        rts
+
+tool_fill_type_on:
+        lda #1
+        sta fill_type_apply
+        rts
+
+tool_fill_type_off:
+        lda #0
+        sta fill_type_apply
         rts
 
 ;---------------------------------------------------------------------------------------
