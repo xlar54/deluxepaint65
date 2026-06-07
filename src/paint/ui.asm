@@ -1391,6 +1391,11 @@ _uhr_gridcycle:
         rts
 _uhr_splitshape:
         jsr ui_select_split_shape
+        ldx uhc_tmp
+        lda shape_fill,x
+        bne _uhr_splitdraw
+        jsr spacing_cycle
+_uhr_splitdraw:
         jsr ui_tools_all
         rts
 _uhr_restore_brush:
