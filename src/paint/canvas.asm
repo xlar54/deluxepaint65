@@ -1,11 +1,52 @@
 ;=======================================================================================
 ; paint/canvas.asm - Drawing onto the 320x200 bitmap canvas.
 ;
-; Freehand paints a continuous stroke: every frame the brush is stamped along a
-; line from the previous mouse position to the current one (Bresenham), so a
-; fast drag (up to the mouse's per-frame clamp) leaves an unbroken trail instead
-; of spaced dots.
+; Dotted Freehand stamps once at each sampled mouse position ("splats").
+; Continuous Freehand interpolates between samples with Bresenham so a fast drag
+; leaves an unbroken trail instead of spaced dots.
 ;=======================================================================================
+
+;---------------------------------------------------------------------------------------
+; brush_splat - stamp the current brush at the sampled mouse position only.
+; This is the DPaint Dotted Freehand feel: fast cursor motion naturally leaves gaps.
+;---------------------------------------------------------------------------------------
+brush_splat:
+        lda mouse_x
+        sta dab_x
+        lda mouse_x+1
+        sta dab_x+1
+        lda mouse_y
+        sta dab_y
+        jmp brush_splat_dab
+
+brush_splat_cur:
+        lda cur_cx
+        sta dab_x
+        lda cur_cx+1
+        sta dab_x+1
+        lda cur_cy
+        sta dab_y
+        ; fall through
+
+brush_splat_dab:
+        lda stroke_active
+        beq _bsp_first
+        lda dab_x
+        cmp last_x
+        bne _bsp_stamp
+        lda dab_x+1
+        cmp last_x+1
+        bne _bsp_stamp
+        lda dab_y
+        cmp last_y
+        bne _bsp_stamp
+        rts
+_bsp_first:
+        lda #1
+        sta stroke_active
+_bsp_stamp:
+        jsr brush_dab
+        jmp bs_save_dab_last
 
 ;---------------------------------------------------------------------------------------
 ; brush_stroke - extend the current freehand stroke to the mouse position.
@@ -152,6 +193,15 @@ bs_save_last:
         sta last_y
         rts
 
+bs_save_dab_last:
+        lda dab_x
+        sta last_x
+        lda dab_x+1
+        sta last_x+1
+        lda dab_y
+        sta last_y
+        rts
+
 ;---------------------------------------------------------------------------------------
 ; bs_step_x / bs_step_y - advance the walking point one pixel along the sign
 ;---------------------------------------------------------------------------------------
@@ -179,10 +229,12 @@ _bsy_dec:
         rts
 
 ;---------------------------------------------------------------------------------------
-; brush_dab - lay the selected built-in brush at (dab_x, dab_y) in draw_color.
+; brush_dab - lay the selected built-in/custom brush at (dab_x, dab_y).
 ;---------------------------------------------------------------------------------------
 brush_dab:
         lda brush_shape
+        cmp #BRUSH_CUSTOM
+        beq _bd_custom
         cmp #BRUSH_SQUARE
         beq _bd_square
         cmp #BRUSH_SPARSE
@@ -210,6 +262,8 @@ brush_dab:
         jsr canvas_plot
 _bd_done:
         rts
+_bd_custom:
+        jmp custom_brush_dab
 
 _bd_circle:
         lda dab_x
@@ -273,6 +327,120 @@ _bd_sparse:
         jsr bd_load_mirror_center
         jsr bd_sparse_center
 _bd_sparse_done:
+        rts
+
+;---------------------------------------------------------------------------------------
+; custom_brush_dab - render the current custom brush from Attic at dab_x/dab_y.
+; The brush is stored row-major, one byte per pixel. Pixels matching the transparent
+; colour latched at pickup are skipped; all other pixels keep their original colour.
+;---------------------------------------------------------------------------------------
+custom_brush_dab:
+        lda custom_brush_valid
+        bne +
+        rts
++
+        jsr cb_set_ptr
+
+        sec
+        lda dab_x
+        sbc custom_brush_hx
+        sta cb_base_x
+        lda dab_x+1
+        sbc custom_brush_hx+1
+        sta cb_base_x+1
+        sec
+        lda dab_y
+        sbc custom_brush_hy
+        sta cb_base_y
+
+        lda custom_brush_h
+        sta cb_rows
+        lda #0
+        sta cb_row
+_cbd_row:
+        lda cb_base_x
+        sta cb_px
+        lda cb_base_x+1
+        sta cb_px+1
+        lda cb_base_y
+        clc
+        adc cb_row
+        sta cb_py
+        lda custom_brush_w
+        sta cb_cols
+        lda custom_brush_w+1
+        sta cb_cols+1
+_cbd_col:
+        ldz #0
+        lda [CB_PTR],z
+        sta cb_colval
+        jsr cb_ptr_inc
+        lda cb_colval
+        cmp custom_brush_trans
+        beq _cbd_skip
+        lda cb_px
+        sta plot_x
+        lda cb_px+1
+        sta plot_x+1
+        lda cb_py
+        sta plot_y
+        lda cb_colval
+        sta plot_col
+        jsr canvas_plot
+        lda sym_on
+        beq _cbd_skip
+        sec
+        lda #<CANVAS_X1
+        sbc cb_px
+        sta plot_x
+        lda #>CANVAS_X1
+        sbc cb_px+1
+        sta plot_x+1
+        lda cb_py
+        sta plot_y
+        lda cb_colval
+        sta plot_col
+        jsr canvas_plot
+_cbd_skip:
+        inc cb_px
+        bne +
+        inc cb_px+1
++       jsr cb_dec_cols
+        bne _cbd_col
+        inc cb_row
+        dec cb_rows
+        bne _cbd_row
+        rts
+
+cb_set_ptr:
+        lda #<ATTIC_CUSTOM_BRUSH_ADDR
+        sta CB_PTR
+        lda #>ATTIC_CUSTOM_BRUSH_ADDR
+        sta CB_PTR+1
+        lda #ATTIC_CUSTOM_BRUSH_BANK
+        sta CB_PTR+2
+        lda #(ATTIC_CUSTOM_BRUSH_PHYS >> 24)
+        sta CB_PTR+3
+        rts
+
+cb_ptr_inc:
+        inc CB_PTR
+        bne +
+        inc CB_PTR+1
+        bne +
+        inc CB_PTR+2
++       rts
+
+cb_dec_cols:
+        sec
+        lda cb_cols
+        sbc #1
+        sta cb_cols
+        lda cb_cols+1
+        sbc #0
+        sta cb_cols+1
+        lda cb_cols
+        ora cb_cols+1
         rts
 
 bd_load_dab_center:
@@ -494,6 +662,14 @@ bd_px:          .word 0
 bd_py:          .byte 0
 bd_offx:        .byte 0
 bd_offy:        .byte 0
+cb_base_x:      .word 0
+cb_base_y:      .byte 0
+cb_px:          .word 0
+cb_py:          .byte 0
+cb_rows:        .byte 0
+cb_row:         .byte 0
+cb_cols:        .word 0
+cb_colval:      .byte 0
 
 bd_sparse0_dx:  .byte $FF, $01, $00             ; three-dot brush
 bd_sparse0_dy:  .byte $00, $FF, $02

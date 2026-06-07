@@ -23,11 +23,13 @@ TC_POINT    = 3
 TC_AIRBRUSH = 4
 TC_CURVE    = 5
 TC_TEXT     = 6
+TC_BRUSHSEL = 7
 
 KEY_ASCII   = $D610            ; MEGA65 ASCII key register (read=key, write=dequeue)
 
 PG_SIDES  = 5                 ; regular-polygon side count (PG tool)
 AB_DOTS     = 6                 ; airbrush dots sprayed per frame
+GRID_SPACING = 8               ; first grid pass: fixed 8x8, page-origin aligned
 
 tool_class:
         .byte TC_FREEHAND       ; 0  DFREEHAND
@@ -40,7 +42,7 @@ tool_class:
         .byte TC_SHAPE          ; 7  CIRCLE
         .byte TC_SHAPE          ; 8  ELLIPSE
         .byte TC_SHAPE          ; 9  POLYGON
-        .byte TC_NONE           ; 10 BRUSHSEL
+        .byte TC_BRUSHSEL       ; 10 BRUSHSEL
         .byte TC_TEXT           ; 11 TEXT
         .byte TC_NONE           ; 12 GRID
         .byte TC_NONE           ; 13 SYMMETRY
@@ -71,6 +73,8 @@ th_normal:
         beq th_curve
         cmp #TC_TEXT
         beq th_text
+        cmp #TC_BRUSHSEL
+        beq th_brushsel
         rts
 
 ;--- freehand (left = FG, right = BG) ---
@@ -95,6 +99,13 @@ _thf_paint:
         jsr undo_capture
 _thf_have_undo:
         jsr tool_clip_canvas
+        lda cur_tool
+        cmp #TOOL_DFREEHAND
+        bne _thf_continuous
+        jsr tool_clamp_cursor
+        jsr brush_splat_cur
+        jmp tool_clip_off
+_thf_continuous:
         jsr brush_stroke
         jmp tool_clip_off
 _thf_reset:
@@ -260,6 +271,36 @@ _ths_active:
         jmp tool_shape_commit
 _ths_preview:
         jmp tool_shape_preview
+
+;--- brush selector: drag a rectangle to capture a custom brush ---
+th_brushsel:
+        lda tool_drag_active
+        bne _thb_active
+
+        lda mouse_left_click
+        beq _thb_chkr
+        jsr tool_in_canvas
+        bcc _thb_done
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        jmp tool_brushsel_begin
+_thb_chkr:
+        lda mouse_right_click
+        beq _thb_done
+        jsr tool_in_canvas
+        bcc _thb_done
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+        jmp tool_brushsel_begin
+_thb_active:
+        lda mouse_buttons
+        and tool_btn
+        bne _thb_preview
+        jmp tool_brushsel_commit
+_thb_preview:
+        jmp tool_brushsel_preview
+_thb_done:
+        rts
 
 ;--- curve: 3 clicks (p0, p1, then move-to-bend + click commits); preview between ---
 th_curve:
@@ -489,10 +530,11 @@ _tht_chkr:
 _tht_place:
         jsr tool_in_canvas
         bcc _tht_type
-        ; tx_col = mouse_x / 8 (clamp to canvas), tx_row = mouse_y / 8
-        lda mouse_x+1
+        jsr tool_clamp_cursor
+        ; tx_col = snapped/clamped x / 8, tx_row = snapped/clamped y / 8
+        lda cur_cx+1
         sta tx_tmp
-        lda mouse_x
+        lda cur_cx
         lsr tx_tmp
         ror
         lsr tx_tmp
@@ -505,7 +547,7 @@ _tht_place:
 _tht_colok:
         sta tx_col
         sta tx_start_col
-        lda mouse_y
+        lda cur_cy
         lsr
         lsr
         lsr
@@ -1712,11 +1754,12 @@ tool_shape_begin:
         jsr undo_capture
         lda #1
         sta tool_drag_active
-        lda mouse_x
+        jsr tool_clamp_cursor
+        lda cur_cx
         sta anchor_x
-        lda mouse_x+1
+        lda cur_cx+1
         sta anchor_x+1
-        lda mouse_y
+        lda cur_cy
         sta anchor_y
         jmp tool_snapshot_page
 
@@ -1768,6 +1811,223 @@ _tsc_draw:
         jmp tool_clip_off
 
 ;---------------------------------------------------------------------------------------
+; Brush Selector: rectangular pickup. Left drag copies the image into a custom brush;
+; right drag lifts it by clearing the source rectangle to the current background colour.
+;---------------------------------------------------------------------------------------
+tool_brushsel_begin:
+        lda #1
+        sta tool_drag_active
+        jsr tool_clamp_cursor
+        lda cur_cx
+        sta anchor_x
+        lda cur_cx+1
+        sta anchor_x+1
+        lda cur_cy
+        sta anchor_y
+        jmp tool_snapshot_page
+
+tool_brushsel_preview:
+        jsr tool_clip_canvas
+        lda tool_has_prev
+        beq _tbp_draw
+        jsr tool_restore_prev
+_tbp_draw:
+        jsr tool_clamp_cursor
+        jsr tool_calc_cur_cells
+        jsr tool_brushsel_draw_outline
+        jsr tool_save_cur_cells
+        lda #1
+        sta tool_has_prev
+        jmp tool_clip_off
+
+tool_brushsel_commit:
+        jsr tool_clip_canvas
+        lda tool_has_prev
+        beq _tbc_capture
+        jsr tool_restore_prev
+_tbc_capture:
+        jsr tool_clamp_cursor
+        jsr tool_brushsel_capture
+
+        lda tool_btn
+        cmp #MOUSE_BUTTON_RIGHT
+        bne _tbc_finish
+        jsr undo_capture
+        jsr tool_brushsel_lift_rect
+
+_tbc_finish:
+        lda #0
+        sta tool_drag_active
+        sta tool_has_prev
+        jsr tool_clip_off
+        lda #TOOL_DFREEHAND
+        sta cur_tool
+        jsr ui_tools_all
+        jmp ui_brush_bank
+
+tool_brushsel_draw_outline:
+        jsr tool_brushsel_bounds
+        lda bsr_x0
+        sta rect_x
+        lda bsr_x0+1
+        sta rect_x+1
+        lda bsr_y0
+        sta rect_y
+        lda bsr_w
+        sta rect_w
+        lda bsr_w+1
+        sta rect_w+1
+        lda bsr_h
+        sta rect_h
+        lda #1
+        sta rect_col
+        lda #0
+        sta rect_grad
+        clc
+        jmp draw_rect
+
+tool_brushsel_capture:
+        jsr tool_brushsel_bounds
+        lda bsr_w
+        sta custom_brush_w
+        lda bsr_w+1
+        sta custom_brush_w+1
+        lda bsr_h
+        sta custom_brush_h
+        lda cur_bg
+        sta custom_brush_trans
+
+        lda custom_brush_w
+        sta custom_brush_hx
+        lda custom_brush_w+1
+        sta custom_brush_hx+1
+        lsr custom_brush_hx+1
+        ror custom_brush_hx
+        lda custom_brush_h
+        lsr
+        sta custom_brush_hy
+
+        jsr cb_set_ptr
+        lda bsr_h
+        sta bsr_rows
+        lda bsr_y0
+        sta bsr_py
+_tbcap_row:
+        lda bsr_x0
+        sta bsr_px
+        lda bsr_x0+1
+        sta bsr_px+1
+        lda bsr_w
+        sta cb_cols
+        lda bsr_w+1
+        sta cb_cols+1
+_tbcap_col:
+        lda bsr_px
+        sta plot_x
+        lda bsr_px+1
+        sta plot_x+1
+        lda bsr_py
+        sta plot_y
+        jsr canvas_get_pixel
+        ldz #0
+        sta [CB_PTR],z
+        jsr cb_ptr_inc
+        inc bsr_px
+        bne +
+        inc bsr_px+1
++       jsr cb_dec_cols
+        bne _tbcap_col
+        inc bsr_py
+        dec bsr_rows
+        bne _tbcap_row
+
+        lda #1
+        sta custom_brush_valid
+        lda #BRUSH_CUSTOM
+        sta brush_shape
+        rts
+
+tool_brushsel_lift_rect:
+        lda bsr_x0
+        sta rect_x
+        lda bsr_x0+1
+        sta rect_x+1
+        lda bsr_y0
+        sta rect_y
+        lda bsr_w
+        sta rect_w
+        lda bsr_w+1
+        sta rect_w+1
+        lda bsr_h
+        sta rect_h
+        lda cur_bg
+        sta rect_col
+        lda #0
+        sta rect_grad
+        sec
+        jmp draw_rect
+
+tool_brushsel_bounds:
+        lda anchor_x+1
+        cmp cur_cx+1
+        bcc _tbb_ancxlo
+        bne _tbb_curxlo
+        lda anchor_x
+        cmp cur_cx
+        bcc _tbb_ancxlo
+_tbb_curxlo:
+        lda cur_cx
+        sta bsr_x0
+        lda cur_cx+1
+        sta bsr_x0+1
+        lda anchor_x
+        sta bsr_x1
+        lda anchor_x+1
+        sta bsr_x1+1
+        bra _tbb_y
+_tbb_ancxlo:
+        lda anchor_x
+        sta bsr_x0
+        lda anchor_x+1
+        sta bsr_x0+1
+        lda cur_cx
+        sta bsr_x1
+        lda cur_cx+1
+        sta bsr_x1+1
+_tbb_y:
+        lda anchor_y
+        cmp cur_cy
+        bcc _tbb_ancylo
+        lda cur_cy
+        sta bsr_y0
+        lda anchor_y
+        sta bsr_y1
+        bra _tbb_dims
+_tbb_ancylo:
+        lda anchor_y
+        sta bsr_y0
+        lda cur_cy
+        sta bsr_y1
+_tbb_dims:
+        sec
+        lda bsr_x1
+        sbc bsr_x0
+        sta bsr_w
+        lda bsr_x1+1
+        sbc bsr_x0+1
+        sta bsr_w+1
+        inc bsr_w
+        bne +
+        inc bsr_w+1
++      sec
+        lda bsr_y1
+        sbc bsr_y0
+        clc
+        adc #1
+        sta bsr_h
+        rts
+
+;---------------------------------------------------------------------------------------
 ; tool_clamp_cursor - clamp the mouse to the canvas -> cur_cx (16-bit), cur_cy
 ;---------------------------------------------------------------------------------------
 tool_clamp_cursor:
@@ -1802,6 +2062,89 @@ _tcc_ymax:
         lda #CANVAS_Y1
 _tcc_yok:
         sta cur_cy
+        jsr tool_grid_applies
+        bcc _tcc_done
+        jsr tool_grid_snap_cur
+_tcc_done:
+        rts
+
+;---------------------------------------------------------------------------------------
+; tool_grid_applies - carry set when the active tool should snap to the grid.
+; DPaint IV manual p.186-ish lists: Dotted Freehand, Straight Line, Rectangle,
+; Circle, Ellipse, Brush Selector, and Text.
+;---------------------------------------------------------------------------------------
+tool_grid_applies:
+        lda grid_on
+        beq _tga_no
+        lda cur_tool
+        cmp #TOOL_DFREEHAND
+        beq _tga_yes
+        cmp #TOOL_LINE
+        beq _tga_yes
+        cmp #TOOL_RECT
+        beq _tga_yes
+        cmp #TOOL_CIRCLE
+        beq _tga_yes
+        cmp #TOOL_ELLIPSE
+        beq _tga_yes
+        cmp #TOOL_BRUSHSEL
+        beq _tga_yes
+        cmp #TOOL_TEXT
+        beq _tga_yes
+_tga_no:
+        clc
+        rts
+_tga_yes:
+        sec
+        rts
+
+;---------------------------------------------------------------------------------------
+; tool_grid_snap_cur - snap cur_cx/cur_cy to the nearest fixed 8x8 grid point.
+; First-pass grid uses the visible canvas origin; the future requester can replace
+; GRID_SPACING/origin with user-configured values.
+;---------------------------------------------------------------------------------------
+tool_grid_snap_cur:
+        ; X = round((x - CANVAS_X0) / 8) * 8 + CANVAS_X0, clamped to last grid point.
+        clc
+        lda cur_cx
+        adc #(GRID_SPACING/2)
+        sta cur_cx
+        lda cur_cx+1
+        adc #0
+        sta cur_cx+1
+        lda cur_cx
+        and #$F8
+        sta cur_cx
+        lda cur_cx+1
+        cmp #>((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        bcc _tgs_y
+        bne _tgs_xmax
+        lda cur_cx
+        cmp #<((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        bcc _tgs_y
+        beq _tgs_y
+_tgs_xmax:
+        lda #<((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        sta cur_cx
+        lda #>((CANVAS_X1 / GRID_SPACING) * GRID_SPACING)
+        sta cur_cx+1
+
+_tgs_y:
+        ; Y = round((y - CANVAS_Y0) / 8) * 8 + CANVAS_Y0, clamped to last grid point.
+        sec
+        lda cur_cy
+        sbc #CANVAS_Y0
+        clc
+        adc #(GRID_SPACING/2)
+        and #$F8
+        clc
+        adc #CANVAS_Y0
+        sta cur_cy
+        cmp #(CANVAS_Y0 + (((CANVAS_Y1 - CANVAS_Y0) / GRID_SPACING) * GRID_SPACING) + 1)
+        bcc _tgs_done
+        lda #(CANVAS_Y0 + (((CANVAS_Y1 - CANVAS_Y0) / GRID_SPACING) * GRID_SPACING))
+        sta cur_cy
+_tgs_done:
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -2417,6 +2760,16 @@ prev_cr1:         .byte 0
 rr_off:           .word 0
 rr_rows:          .byte 0
 rr_tmp:           .word 0
+
+bsr_x0:           .word 0
+bsr_x1:           .word 0
+bsr_y0:           .byte 0
+bsr_y1:           .byte 0
+bsr_w:            .word 0
+bsr_h:            .byte 0
+bsr_px:           .word 0
+bsr_py:           .byte 0
+bsr_rows:         .byte 0
 
 ab_rng:           .byte $A5     ; airbrush LFSR seed
 ab_dx:            .byte 0

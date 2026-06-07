@@ -43,7 +43,7 @@ ui_draw:
 ;---------------------------------------------------------------------------------------
 ui_titlebar:
         #FILL 0, 0, SCREEN_W, TITLEBAR_H, TITLEBAR_COL
-        jmp ui_draw_title_text
+        jmp menu_bar_show_title          ; default: "DeluxePaint 65" (hover reveals menus)
 
 ;---------------------------------------------------------------------------------------
 ; ui_draw_title_text - draw the title/status strip with a resident bitmap UI font.
@@ -424,7 +424,11 @@ _ubb_skip:
         lda br_row
         cmp #BRUSH_BANK_H
         bne _ubb_row
+        lda brush_shape
+        cmp #BRUSH_CUSTOM
+        beq _ubb_done
         jsr ui_brush_mark
+_ubb_done:
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -1251,6 +1255,8 @@ _uhr_col0:
         bcs _uhr_done
         cpx #TOOL_ZOOM
         beq _uhr_zoomout
+        cpx #TOOL_BRUSHSEL
+        beq _uhr_restore_brush
         cpx #TOOL_RECT
         beq _uhr_fill
         cpx #TOOL_CIRCLE
@@ -1268,6 +1274,17 @@ _uhr_fill:
 _uhr_zoomout:
         jsr mag_zoom_out
         jsr ui_tools_all
+        rts
+_uhr_restore_brush:
+        lda custom_brush_valid
+        beq _uhr_done
+        jsr tool_clear_edit_state
+        lda #BRUSH_CUSTOM
+        sta brush_shape
+        lda #TOOL_DFREEHAND
+        sta cur_tool
+        jsr ui_tools_all
+        jsr ui_brush_bank
 _uhr_done:
         rts
 

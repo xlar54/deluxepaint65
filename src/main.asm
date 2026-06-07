@@ -17,6 +17,7 @@
 ;   $50000       Magnify/preview snapshot page (spare); colour RAM lives at $FF80000.
 ;   $80xxxxx     Attic megabyte slots holding staged overlay PRGs (future).
 ;   $8010000     Attic undo page: one full framebuffer for the last paint action.
+;   $8020000     Attic custom brush page: row-major captured brush pixels.
 ;=======================================================================================
 
         .cpu "45gs02"
@@ -88,6 +89,7 @@ SCREEN_RAM              = $12000
 CHAR_DATA               = $40000        ; bitmap framebuffer base (the canvas)
 CHAR_CODE_BASE          = $1000         ; $40000/64
 PTR                     = $FC           ; 4-byte zero-page pointer (graphics lib)
+CB_PTR                  = $F0           ; 4-byte Attic pointer for custom brush pixels
 
 ; KERNAL calls used only by the boot asset loader.
 KERNAL_SETBNK           = $FF6B
@@ -106,6 +108,10 @@ ATTIC_UNDO_MB           = $80
 ATTIC_UNDO_BANK         = $01
 ATTIC_UNDO_ADDR         = $0000
 ATTIC_UNDO_PHYS         = $8010000
+ATTIC_CUSTOM_BRUSH_MB   = $80
+ATTIC_CUSTOM_BRUSH_BANK = $02
+ATTIC_CUSTOM_BRUSH_ADDR = $0000
+ATTIC_CUSTOM_BRUSH_PHYS = $8020000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
@@ -177,12 +183,17 @@ main_loop:
 
         jsr wait_raster                 ; now enter vblank, then mutate the page
 
+        jsr menu_bar_update             ; brand name <-> menu titles on hover
+
         ; --- left-click (edge): toolbar select / actions / palette (x >= TOOLBOX_X) ---
         lda mouse_left_click
         beq _ml_rclick
         lda mouse_y
         cmp #TITLEBAR_H
-        bcc _ml_rclick                  ; titlebar/menu: handled elsewhere (later)
+        bcs _ml_chktoolbar              ; y >= TITLEBAR_H -> toolbar/canvas
+        jsr menu_bar_click              ; y < TITLEBAR_H -> menu bar (opens a menu modally)
+        jmp main_loop
+_ml_chktoolbar:
         lda mouse_x+1
         cmp #>TOOLBOX_X
         bcc _ml_rclick                  ; x < 256 -> canvas
@@ -265,6 +276,7 @@ _wr_wait:
         .include "paint/tools.asm"
         .include "paint/undo.asm"
         .include "paint/ui.asm"
+        .include "paint/menu.asm"
 
 ;=======================================================================================
 ; Graphics library (canvas engine)
