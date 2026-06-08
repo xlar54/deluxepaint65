@@ -129,6 +129,7 @@ ovr_file_main:
         sta clip_enable
         sta file_req_result
 
+        jsr file_dir_load
         jsr file_set_outer
         jsr modal_save_under
         jsr file_draw_dialog
@@ -178,9 +179,19 @@ file_mouse:
         #FILE_HIT FILE_CANCEL_X, FILE_CANCEL_Y, FILE_CANCEL_W, FILE_CANCEL_H
         bcs file_close
 
+        jsr file_hit_list
+        bcc file_mouse_drives
+        jsr file_dir_select
+        bcc file_loop
+        jsr file_draw_name_field
+        bra file_loop
+
+file_mouse_drives:
         jsr file_hit_drives
         bcc file_loop
         sta file_req_drive
+        jsr file_dir_load
+        jsr file_draw_list
         jsr file_draw_drive_panel
         bra file_loop
 
@@ -243,15 +254,51 @@ file_title_load:
 
 file_draw_list:
         #FILE_BOX FILE_LIST_X, FILE_LIST_Y, FILE_LIST_W, FILE_LIST_H, 15
-        #FILE_TEXT file_item_0, FILE_LIST_X + 8, FILE_LIST_Y + 6
-        #FILE_TEXT file_item_1, FILE_LIST_X + 8, FILE_LIST_Y + 16
-        #FILE_TEXT file_item_2, FILE_LIST_X + 8, FILE_LIST_Y + 26
-        #FILE_TEXT file_item_3, FILE_LIST_X + 8, FILE_LIST_Y + 36
-        #FILE_TEXT file_item_4, FILE_LIST_X + 8, FILE_LIST_Y + 46
 
+        lda file_dir_status
+        bne file_draw_list_error
+        lda file_dir_count
+        bne file_draw_list_rows
+        #FILE_TEXT file_dir_empty, FILE_LIST_X + 8, FILE_LIST_Y + 6
+        bra file_draw_list_scroll
+
+file_draw_list_error:
+        #FILE_TEXT file_dir_error, FILE_LIST_X + 8, FILE_LIST_Y + 6
+        bra file_draw_list_scroll
+
+file_draw_list_rows:
+        lda #0
+        sta file_row_idx
+file_draw_list_loop:
+        lda file_row_idx
+        cmp file_dir_count
+        bcs file_draw_list_scroll
+        jsr file_draw_dir_row
+        inc file_row_idx
+        lda file_row_idx
+        cmp #FILE_DIR_ROWS
+        bne file_draw_list_loop
+
+file_draw_list_scroll:
         #FILE_RECT FILE_LIST_X + FILE_LIST_W - 8, FILE_LIST_Y + 2, 5, FILE_LIST_H - 4, 12
         #FILE_RECT FILE_LIST_X + FILE_LIST_W - 7, FILE_LIST_Y + 9, 3, 16, 0
         rts
+
+file_draw_dir_row:
+        ldx file_row_idx
+        lda file_dir_row_lo,x
+        sta $FA
+        lda file_dir_row_hi,x
+        sta $FB
+        lda #<(FILE_LIST_X + 8)
+        sta modal_text_x
+        lda #>(FILE_LIST_X + 8)
+        sta modal_text_x+1
+        lda file_dir_row_y,x
+        sta modal_text_y
+        lda #0
+        sta modal_text_col
+        jmp modal_draw_text_zp
 
 file_draw_drive_panel:
         #FILE_BOX FILE_DRIVE_X, FILE_DRIVE_Y, FILE_DRIVE_W, FILE_DRIVE_H, 12
@@ -419,6 +466,33 @@ file_action_load:
 ;---------------------------------------------------------------------------------------
 ; Hit tests
 ;---------------------------------------------------------------------------------------
+file_hit_list:
+        #FILE_HIT FILE_LIST_X + 2, FILE_LIST_Y + 2, FILE_LIST_W - 12, FILE_LIST_H - 4
+        bcc file_hit_list_no
+        lda mouse_y
+        sec
+        sbc #(FILE_LIST_Y + 4)
+        bcc file_hit_list_no
+        ldx #0
+file_hit_list_div:
+        cmp #10
+        bcc file_hit_list_row
+        sec
+        sbc #10
+        inx
+        cpx #FILE_DIR_ROWS
+        bne file_hit_list_div
+        bra file_hit_list_no
+file_hit_list_row:
+        txa
+        cmp file_dir_count
+        bcs file_hit_list_no
+        sec
+        rts
+file_hit_list_no:
+        clc
+        rts
+
 file_hit_drives:
         #FILE_HIT FILE_DRIVE_X + 4, FILE_DRIVE_Y + 17, FILE_DBTN_W, FILE_DBTN_H
         bcc file_hit_drive9
@@ -495,11 +569,27 @@ file_drive8:      .text "8", 0
 file_drive9:      .text "9", 0
 file_drive10:     .text "10", 0
 file_drive11:     .text "11", 0
-file_item_0:      .text "canvas.pic", 0
-file_item_1:      .text "venus.pic", 0
-file_item_2:      .text "patternset.pic", 0
-file_item_3:      .text "refpalette.pal", 0
-file_item_4:      .text "worldmap.pic", 0
+file_dir_empty:   .text "no .pic files", 0
+file_dir_error:   .text "directory error", 0
+
+file_dir_row_lo:
+        .byte <(file_dir_buf + 0 * FILE_DIR_ENTRY_LEN)
+        .byte <(file_dir_buf + 1 * FILE_DIR_ENTRY_LEN)
+        .byte <(file_dir_buf + 2 * FILE_DIR_ENTRY_LEN)
+        .byte <(file_dir_buf + 3 * FILE_DIR_ENTRY_LEN)
+        .byte <(file_dir_buf + 4 * FILE_DIR_ENTRY_LEN)
+file_dir_row_hi:
+        .byte >(file_dir_buf + 0 * FILE_DIR_ENTRY_LEN)
+        .byte >(file_dir_buf + 1 * FILE_DIR_ENTRY_LEN)
+        .byte >(file_dir_buf + 2 * FILE_DIR_ENTRY_LEN)
+        .byte >(file_dir_buf + 3 * FILE_DIR_ENTRY_LEN)
+        .byte >(file_dir_buf + 4 * FILE_DIR_ENTRY_LEN)
+file_dir_row_y:
+        .byte FILE_LIST_Y + 6
+        .byte FILE_LIST_Y + 16
+        .byte FILE_LIST_Y + 26
+        .byte FILE_LIST_Y + 36
+        .byte FILE_LIST_Y + 46
 
 file_hit_x:       .word 0
 file_hit_y:       .byte 0
@@ -507,6 +597,7 @@ file_hit_w:       .word 0
 file_hit_h:       .byte 0
 file_hit_dx:      .word 0
 file_key:         .byte 0
+file_row_idx:     .byte 0
 
         .cerror * > OVR_WINDOW_ADDR + OVR_WINDOW_SIZE, "file requester overlay exceeds OVR_WINDOW_SIZE"
         .fill OVR_WINDOW_ADDR + OVR_WINDOW_SIZE - *, 0

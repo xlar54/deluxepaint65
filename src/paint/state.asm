@@ -45,6 +45,9 @@ FILL_GRAD_CON        = 5
 FILE_REQ_MODE_LOAD   = 0
 FILE_REQ_MODE_SAVE   = 1
 FILE_NAME_MAX        = 12
+FILE_DIR_ROWS        = 5
+FILE_DIR_NAME_MAX    = 16
+FILE_DIR_ENTRY_LEN   = FILE_DIR_NAME_MAX + 1
 
 ;---------------------------------------------------------------------------------------
 ; paint_state_init - establish defaults

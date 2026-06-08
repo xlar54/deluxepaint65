@@ -103,6 +103,289 @@ _plv_fail:
         rts
 
 ;---------------------------------------------------------------------------------------
+; file_dir_load - read the selected drive directory and keep the first visible .pic files.
+; The CBM directory stream is a BASIC listing. Each line contains a quoted filename; we
+; parse those names and retain entries ending in ".pic" for the requester list.
+;---------------------------------------------------------------------------------------
+file_dir_load:
+        jsr file_dir_clear
+        lda #0
+        sta fs_dir_eof
+
+        cli
+        sta $90                         ; KERNAL I/O status
+        lda #$00
+        ldx #$00
+        jsr KERNAL_SETBNK               ; data bank 0, filename bank 0
+        lda #1
+        ldx #<fs_dir_name
+        ldy #>fs_dir_name
+        jsr KERNAL_SETNAM
+        lda #1
+        ldx file_req_drive
+        ldy #0                          ; secondary 0 is the directory channel
+        jsr KERNAL_SETLFS
+        jsr KERNAL_OPEN
+        bcs _fdl_err
+        lda #0
+        sta $90                         ; CHRIN status belongs to the stream itself
+        ldx #1
+        jsr KERNAL_CHKIN
+        bcs _fdl_close_err
+        jsr file_dir_read_listing
+        jsr KERNAL_CLRCHN
+        lda #1
+        jsr KERNAL_CLOSE
+        sei
+        clc
+        rts
+
+_fdl_close_err:
+        jsr KERNAL_CLRCHN
+        lda #1
+        jsr KERNAL_CLOSE
+_fdl_err:
+        sei
+        lda #1
+        sta file_dir_status
+        sec
+        rts
+
+file_dir_clear:
+        lda #0
+        sta file_dir_count
+        sta file_dir_status
+        ldx #(FILE_DIR_ROWS * FILE_DIR_ENTRY_LEN) - 1
+_fdc_loop:
+        sta file_dir_buf,x
+        dex
+        bpl _fdc_loop
+        rts
+
+file_dir_read_listing:
+        ; Directory file starts with a two-byte load address, then BASIC-style lines.
+        jsr file_dir_chr
+        jsr file_dir_chr
+
+        lda #1
+        sta fs_dir_first_line
+
+_fdrl_line:
+        jsr file_dir_chr                ; next-line pointer low
+        sta fs_dir_link
+        jsr file_dir_chr                ; next-line pointer high
+        ora fs_dir_link
+        beq _fdrl_done                  ; link 0000 = end of directory
+
+        jsr file_dir_chr                ; block count / BASIC line number low
+        jsr file_dir_chr                ; block count / BASIC line number high
+        lda #0
+        sta fs_dir_in_quote
+        sta fs_dir_tmp_len
+        sta fs_dir_got_name
+
+_fdrl_text:
+        jsr file_dir_chr
+        lda fs_dir_eof
+        bne _fdrl_done
+        lda fs_dir_byte
+        beq _fdrl_line_done
+        cmp #'"'
+        beq _fdrl_quote
+        lda fs_dir_in_quote
+        beq _fdrl_text
+        lda fs_dir_tmp_len
+        cmp #FILE_DIR_NAME_MAX
+        bcs _fdrl_text
+        tax
+        lda fs_dir_byte
+        sta fs_dir_tmp,x
+        inc fs_dir_tmp_len
+        bra _fdrl_text
+
+_fdrl_quote:
+        lda fs_dir_in_quote
+        beq _fdrl_open_quote
+        lda #0
+        sta fs_dir_in_quote
+        lda fs_dir_got_name
+        bne _fdrl_text
+        lda #1
+        sta fs_dir_got_name
+        lda fs_dir_first_line
+        bne _fdrl_text                  ; skip disk title line
+        jsr file_dir_finish_quote
+        lda file_dir_count
+        cmp #FILE_DIR_ROWS
+        bcs _fdrl_done
+        bra _fdrl_text
+
+_fdrl_open_quote:
+        lda #1
+        sta fs_dir_in_quote
+        lda #0
+        sta fs_dir_tmp_len
+        bra _fdrl_text
+
+_fdrl_line_done:
+        lda #0
+        sta fs_dir_first_line
+        lda file_dir_count
+        cmp #FILE_DIR_ROWS
+        bcc _fdrl_line
+
+_fdrl_done:
+        rts
+
+file_dir_finish_quote:
+        jsr file_dir_trim_tmp
+        ldx fs_dir_tmp_len
+        lda #0
+        sta fs_dir_tmp,x
+        lda fs_dir_tmp_len
+        beq _fdfq_done
+        jsr file_dir_is_pic
+        bcc _fdfq_done
+        jsr file_dir_add_tmp
+_fdfq_done:
+        rts
+
+file_dir_trim_tmp:
+        lda fs_dir_tmp_len
+        beq _fdtt_done
+_fdtt_loop:
+        lda fs_dir_tmp_len
+        beq _fdtt_done
+        sec
+        sbc #1
+        tax
+        lda fs_dir_tmp,x
+        cmp #$20
+        beq _fdtt_trim
+        cmp #$A0
+        bne _fdtt_done
+_fdtt_trim:
+        dec fs_dir_tmp_len
+        bra _fdtt_loop
+_fdtt_done:
+        rts
+
+file_dir_chr:
+        jsr KERNAL_CHRIN
+        sta fs_dir_byte
+        lda fs_dir_byte
+        rts
+
+file_dir_is_pic:
+        lda fs_dir_tmp_len
+        cmp #4
+        bcc _fdip_no
+        sec
+        sbc #1
+        tax
+        lda fs_dir_tmp,x
+        jsr file_dir_upper
+        cmp #$43                        ; ASCII 'C'
+        bne _fdip_no
+        dex
+        lda fs_dir_tmp,x
+        jsr file_dir_upper
+        cmp #$49                        ; ASCII 'I'
+        bne _fdip_no
+        dex
+        lda fs_dir_tmp,x
+        jsr file_dir_upper
+        cmp #$50                        ; ASCII 'P'
+        bne _fdip_no
+        dex
+        lda fs_dir_tmp,x
+        cmp #'.'
+        bne _fdip_no
+        sec
+        rts
+_fdip_no:
+        clc
+        rts
+
+file_dir_upper:
+        cmp #$C1
+        bcc _fdu_ascii
+        cmp #$DB
+        bcs _fdu_ascii
+        and #$7F
+        rts
+_fdu_ascii:
+        cmp #$61                        ; ASCII 'a'
+        bcc _fdu_done
+        cmp #$7B                        ; ASCII after 'z'
+        bcs _fdu_done
+        sec
+        sbc #$20
+_fdu_done:
+        rts
+
+file_dir_add_tmp:
+        lda file_dir_count
+        sta fs_dir_idx
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc fs_dir_idx                  ; row * 17
+        tax
+        ldy #0
+_fdat_loop:
+        lda fs_dir_tmp,y
+        sta file_dir_buf,x
+        inx
+        iny
+        cpy #FILE_DIR_ENTRY_LEN
+        bne _fdat_loop
+        inc file_dir_count
+        rts
+
+;---------------------------------------------------------------------------------------
+; file_dir_select - A = visible directory row. Copies that .pic base name to file_name_buf.
+;---------------------------------------------------------------------------------------
+file_dir_select:
+        cmp file_dir_count
+        bcc _fds_ok
+        clc
+        rts
+_fds_ok:
+        sta fs_dir_idx
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc fs_dir_idx                  ; row * 17
+        clc
+        adc #<file_dir_buf
+        sta $FA
+        lda #>file_dir_buf
+        adc #0
+        sta $FB
+        ldy #0
+_fds_copy:
+        cpy #FILE_NAME_MAX
+        bcs _fds_done
+        lda ($FA),y
+        beq _fds_done
+        cmp #'.'                        ; strip the .pic extension
+        beq _fds_done
+        sta file_name_buf,y
+        iny
+        bra _fds_copy
+_fds_done:
+        sty file_name_len
+        lda #0
+        sta file_name_buf,y
+        sec
+        rts
+
+;---------------------------------------------------------------------------------------
 ; file_open_write / file_close_write
 ; fs_full_name_buf contains a CBM DOS write name such as "@0:ART.PIC,S,W".
 ;---------------------------------------------------------------------------------------
@@ -561,6 +844,7 @@ _feb_ok:
 fs_prefix:      .text "@0:", 0
 fs_suffix:      .text ",s,w", 0
 fs_read_suffix: .text ",s,r", 0
+fs_dir_name:    .text "$", 0
 
 fs_ext_buf:        .fill 5, 0
 fs_full_name_len:  .byte 0
@@ -572,3 +856,15 @@ fs_byte:           .byte 0
 fs_saved_mag_suppress: .byte 0
 fs_saved_clip_enable:  .byte 0
 fs_pal_idx:        .byte 0
+file_dir_count:    .byte 0
+file_dir_status:   .byte 0
+file_dir_buf:      .fill FILE_DIR_ROWS * FILE_DIR_ENTRY_LEN, 0
+fs_dir_tmp:        .fill FILE_DIR_ENTRY_LEN, 0
+fs_dir_tmp_len:    .byte 0
+fs_dir_idx:        .byte 0
+fs_dir_link:       .byte 0
+fs_dir_byte:       .byte 0
+fs_dir_eof:        .byte 0
+fs_dir_in_quote:   .byte 0
+fs_dir_got_name:   .byte 0
+fs_dir_first_line: .byte 0
