@@ -6,9 +6,10 @@
 ; MEMORY MAP (overlay-ready; see README / ARCHITECTURE):
 ;   $2001-$9FFF  Resident program: this file + paint modules + graphics library.
 ;                MUST stay below the overlay window -- guarded by .cerror at EOF.
-;   $A000-$AFFF  OVERLAY WINDOW (OVR_WINDOW_*). One overlay at a time is DMA'd
+;   $A000-$AFFF  OVERLAY WINDOW (OVR_WINDOW_*). One 4KB overlay at a time is DMA'd
 ;                here from its Attic slot and JMP'd into; it runs modal and RTSes
-;                back. Resident code is guarded so it never grows into it.
+;                back. File requester is the lone 8KB overlay and uses $A000-$BFFF.
+;                Resident code is guarded so it never grows into $A000.
 ;   $10000-$11FFF RESERVED: C65 KERNAL DOS variables (clobbered by disk I/O) - DO NOT USE.
 ;   $12000       Screen RAM (char-code map for FCM bitmap mode); ends ~$13574 (80-col).
 ;   $1F800-$1FFFF C65 colour-RAM window (first 2K of colour RAM) - avoid.
@@ -138,8 +139,16 @@ ATTIC_OVR_FILE_ADDR     = $2000
 ATTIC_OVR_FILE_PHYS     = $8042000
 ATTIC_OVR_FLOOD_MB      = $80
 ATTIC_OVR_FLOOD_BANK    = $04
-ATTIC_OVR_FLOOD_ADDR    = $3000
-ATTIC_OVR_FLOOD_PHYS    = $8043000
+ATTIC_OVR_FLOOD_ADDR    = $4000
+ATTIC_OVR_FLOOD_PHYS    = $8044000
+ATTIC_OVR_QUIT_MB       = $80
+ATTIC_OVR_QUIT_BANK     = $04
+ATTIC_OVR_QUIT_ADDR     = $5000
+ATTIC_OVR_QUIT_PHYS     = $8045000
+ATTIC_OVR_FLIP_MB       = $80
+ATTIC_OVR_FLIP_BANK     = $04
+ATTIC_OVR_FLIP_ADDR     = $6000
+ATTIC_OVR_FLIP_PHYS     = $8046000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
@@ -153,6 +162,8 @@ MODE_BITMAP80   = 4
 OVR_WINDOW_ADDR         = $A000
 OVR_WINDOW_SIZE         = $1000         ; 4 KB CPU window shared by every overlay
 OVR_ASSET_SIZE          = OVR_WINDOW_SIZE
+OVR_FILE_WINDOW_SIZE    = $2000         ; 8 KB CPU window used only by ovr-file
+OVR_FILE_ASSET_SIZE     = OVR_FILE_WINDOW_SIZE
 
 ; Screen geometry (DeluxePaint IV layout) lives in paint/layout.asm, included
 ; with the paint modules below.
@@ -202,6 +213,10 @@ main:
         jsr pointer_sprite_init
 
 main_loop:
+        lda quit_requested
+        beq _ml_run
+        jmp app_exit
+_ml_run:
         ; Poll the mouse while the previous frame is still on screen, so the whole
         ; vblank window is free for the expensive restore+redraw below.
         jsr mouse_poll
@@ -209,6 +224,7 @@ main_loop:
 
         jsr wait_raster                 ; now enter vblank, then mutate the page
 
+        jsr menu_shortcut_update        ; DPaint shortcuts: About/Quit, etc.
         jsr menu_bar_update             ; brand name <-> menu titles on hover
 
         ; --- left-click (edge): toolbar select / actions / palette (x >= TOOLBOX_X) ---
@@ -253,6 +269,14 @@ _ml_tool:
         ; --- canvas tool interaction (freehand / shapes / fill) ---
         jsr tool_handle
         jmp main_loop
+
+app_exit:
+        lda #0
+        sta SPRITE_ENABLE
+        jsr KERNAL_CLRCHN
+        jsr restore_default_screen
+        cli
+        rts
 
 ;---------------------------------------------------------------------------------------
 ; enable_40mhz - full 40MHz mode
@@ -305,7 +329,6 @@ _wr_wait:
         .include "paint/undo.asm"
         .include "paint/modal.asm"
         .include "paint/overlays.asm"
-        .include "paint/files.asm"
         .include "paint/ui.asm"
         .include "paint/menu.asm"
 
@@ -326,4 +349,5 @@ _wr_wait:
 ;=======================================================================================
 ; Build-time guard: resident code must not grow into the overlay window at $A000.
 ;=======================================================================================
+resident_end_marker:
         .cerror * > OVR_WINDOW_ADDR, "resident code grew past OVR_WINDOW_ADDR ($A000); scuttle a feature to an overlay"

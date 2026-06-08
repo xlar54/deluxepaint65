@@ -12,6 +12,8 @@ if exist target\ovr-about del /q target\ovr-about
 if exist target\ovr-fill del /q target\ovr-fill
 if exist target\ovr-file del /q target\ovr-file
 if exist target\ovr-flood del /q target\ovr-flood
+if exist target\ovr-quit del /q target\ovr-quit
+if exist target\ovr-flip del /q target\ovr-flip
 
 if not exist 64tass.exe (
     echo 64tass.exe not found in repo root.
@@ -36,6 +38,12 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-flood.asm -l target\ovr-flood.lbl -L target\ovr-flood.lst -o target\ovr-flood
 if errorlevel 1 exit /b 1
 
+64tass.exe --cbm-prg -a src\overlays\ovr-quit.asm -l target\ovr-quit.lbl -L target\ovr-quit.lst -o target\ovr-quit
+if errorlevel 1 exit /b 1
+
+64tass.exe --cbm-prg -a src\overlays\ovr-flip.asm -l target\ovr-flip.lbl -L target\ovr-flip.lst -o target\ovr-flip
+if errorlevel 1 exit /b 1
+
 pushd target || exit /b 1
 if not exist deluxepaint65.d81 (
     c1541.exe -format "deluxepaint65,01" d81 deluxepaint65.d81
@@ -45,7 +53,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip
 if errorlevel 1 (
     popd
     exit /b 1

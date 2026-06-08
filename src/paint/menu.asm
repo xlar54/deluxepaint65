@@ -32,6 +32,8 @@ CMD_ABOUT       = 1
 CMD_LOAD        = 2
 CMD_SAVE        = 3
 CMD_DELETE      = 4
+CMD_QUIT        = 5
+CMD_FLIP        = 6
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -91,6 +93,7 @@ s_file_deleted: .text "Deleted", 0
 s_file_save_failed: .text "Save failed", 0
 s_file_load_failed: .text "Load failed", 0
 s_file_delete_failed: .text "Delete failed", 0
+s_picture_flipped: .text "Flipped", 0
 s_replc:        .text "Replc", 0
 s_smear:        .text "Smear", 0
 s_shade:        .text "Shade", 0
@@ -141,13 +144,13 @@ items_picture:
         .byte <s_save, >s_save, CMD_SAVE
         .byte <s_delete, >s_delete, CMD_DELETE
         .byte <s_print, >s_print, CMD_NONE
-        .byte <s_flip, >s_flip, CMD_NONE
+        .byte <s_flip, >s_flip, CMD_FLIP
         .byte <s_spare, >s_spare, CMD_NONE
         .byte <s_page_size, >s_page_size, CMD_NONE
         .byte <s_show_page, >s_show_page, CMD_NONE
         .byte <s_screen_fmt, >s_screen_fmt, CMD_NONE
         .byte <s_about, >s_about, CMD_ABOUT
-        .byte <s_quit, >s_quit, CMD_NONE
+        .byte <s_quit, >s_quit, CMD_QUIT
 items_brush:
         .byte <s_load, >s_load, CMD_NONE
         .byte <s_save, >s_save, CMD_NONE
@@ -583,13 +586,56 @@ menu_set_rec:
         rts
 
 ;=======================================================================================
+; menu_shortcut_update - DPaint keyboard menu shortcuts that are resident today.
+; '?' / Ctrl-A opens About/memory; 'Q' opens the Quit requester.
+; Do not steal printable shortcuts while the text tool is actively entering text.
+;=======================================================================================
+menu_shortcut_update:
+        lda KEY_ASCII
+        cmp #$3F                ; '?'
+        beq _msu_question
+        cmp #$01                ; Ctrl-A
+        beq _msu_about_open
+        cmp #$51                ; 'Q' = Picture>Quit keyboard equivalent
+        beq _msu_quit_key
+        rts
+_msu_question:
+        lda cur_tool
+        cmp #TOOL_TEXT
+        bne _msu_about_open
+        lda tx_active
+        beq _msu_about_open
+        rts
+_msu_about_open:
+        lda #0
+        sta KEY_ASCII
+        jsr tool_cancel_edit
+        jmp ovr_about_invoke
+_msu_quit_key:
+        lda cur_tool
+        cmp #TOOL_TEXT
+        bne _msu_quit_open
+        lda tx_active
+        beq _msu_quit_open
+        rts
+_msu_quit_open:
+        lda #0
+        sta KEY_ASCII
+        jsr tool_cancel_edit
+        jmp menu_quit_request
+
+;=======================================================================================
 ; menu_dispatch - A = command id -> run the action.
 ;=======================================================================================
 menu_dispatch:
         cmp #CMD_ABOUT
-        bne _md_chk_load
+        bne _md_chk_quit
         jsr ovr_about_invoke
         rts
+_md_chk_quit:
+        cmp #CMD_QUIT
+        bne _md_chk_load
+        jmp menu_quit_request
 _md_chk_load:
         cmp #CMD_LOAD
         bne _md_chk_save
@@ -598,8 +644,8 @@ _md_chk_load:
         jsr ovr_file_invoke
         lda file_req_result
         beq _md_done
-        jsr picture_load_visible
-        bcs _md_load_fail
+        cmp #FILE_REQ_RESULT_OK
+        bne _md_load_fail
         lda #<s_file_loaded
         ldx #>s_file_loaded
         jmp menu_set_title_status
@@ -615,9 +661,8 @@ _md_chk_save:
         jsr ovr_file_invoke
         lda file_req_result
         beq _md_done
-        jsr picture_save_visible
-        bcs _md_save_fail
-        jsr file_dir_load
+        cmp #FILE_REQ_RESULT_OK
+        bne _md_save_fail
         lda #<s_file_saved
         ldx #>s_file_saved
         jmp menu_set_title_status
@@ -627,15 +672,14 @@ _md_save_fail:
         jmp menu_set_title_status
 _md_chk_delete:
         cmp #CMD_DELETE
-        bne _md_done
+        bne _md_chk_flip
         lda #FILE_REQ_MODE_DELETE
         sta file_req_mode
         jsr ovr_file_invoke
         lda file_req_result
         beq _md_done
-        jsr picture_delete_files
-        bcs _md_delete_fail
-        jsr file_dir_load
+        cmp #FILE_REQ_RESULT_OK
+        bne _md_delete_fail
         lda #<s_file_deleted
         ldx #>s_file_deleted
         jmp menu_set_title_status
@@ -643,8 +687,42 @@ _md_delete_fail:
         lda #<s_file_delete_failed
         ldx #>s_file_delete_failed
         jmp menu_set_title_status
+_md_chk_flip:
+        cmp #CMD_FLIP
+        bne _md_done
+        jsr ovr_flip_invoke
+        lda flip_req_result
+        cmp #FLIP_REQ_RESULT_OK
+        bne _md_done
+        lda #<s_picture_flipped
+        ldx #>s_picture_flipped
+        jmp menu_set_title_status
 _md_done:
         rts
+
+menu_quit_request:
+        jsr ovr_quit_invoke
+        lda quit_req_result
+        cmp #QUIT_REQ_RESULT_QUIT
+        beq _mqr_quit
+        cmp #QUIT_REQ_RESULT_SAVE
+        beq _mqr_save
+        rts
+_mqr_save:
+        lda #FILE_REQ_MODE_SAVE
+        sta file_req_mode
+        jsr ovr_file_invoke
+        lda file_req_result
+        cmp #FILE_REQ_RESULT_OK
+        bne _mqr_save_fail
+_mqr_quit:
+        lda #1
+        sta quit_requested
+        rts
+_mqr_save_fail:
+        lda #<s_file_save_failed
+        ldx #>s_file_save_failed
+        jmp menu_set_title_status
 
 menu_set_title_status:
         sta title_mode_lo

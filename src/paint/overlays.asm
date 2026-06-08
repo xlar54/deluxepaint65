@@ -57,10 +57,69 @@ _ofti_done:
         rts
 
 ;---------------------------------------------------------------------------------------
+; ovr_quit_invoke - ask whether to save before quitting if the asset loaded.
+; Returns quit_req_result = cancel/save/quit.
+;---------------------------------------------------------------------------------------
+ovr_quit_invoke:
+        lda #QUIT_REQ_RESULT_CANCEL
+        sta quit_req_result
+        lda asset_ovr_quit_ready
+        beq _oqi_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_QUIT_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_QUIT_ADDR
+        .byte ATTIC_OVR_QUIT_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_oqi_done:
+        rts
+
+;---------------------------------------------------------------------------------------
+; ovr_flip_invoke - choose and apply Picture>Flip if the asset loaded.
+; Returns flip_req_result = cancel/ok.
+;---------------------------------------------------------------------------------------
+ovr_flip_invoke:
+        lda #FLIP_REQ_RESULT_CANCEL
+        sta flip_req_result
+        lda asset_ovr_flip_ready
+        beq _ofli_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_FLIP_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_FLIP_ADDR
+        .byte ATTIC_OVR_FLIP_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_ofli_done:
+        rts
+
+;---------------------------------------------------------------------------------------
 ; ovr_file_invoke - open the Load/Save requester overlay if the asset loaded.
 ; file_req_mode selects the title/action text before calling.
+; This overlay is 8KB and owns $A000-$BFFF while it runs.
 ;---------------------------------------------------------------------------------------
 ovr_file_invoke:
+        lda #FILE_REQ_RESULT_CANCEL
+        sta file_req_result
         lda asset_ovr_file_ready
         beq _ofi_done
 
@@ -70,7 +129,7 @@ ovr_file_invoke:
         .byte $81, $00
         .byte $00
         .byte $00
-        .word OVR_WINDOW_SIZE
+        .word OVR_FILE_WINDOW_SIZE
         .word ATTIC_OVR_FILE_ADDR
         .byte ATTIC_OVR_FILE_BANK
         .word OVR_WINDOW_ADDR

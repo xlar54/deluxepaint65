@@ -45,6 +45,16 @@ FILL_GRAD_CON        = 5
 FILE_REQ_MODE_LOAD   = 0
 FILE_REQ_MODE_SAVE   = 1
 FILE_REQ_MODE_DELETE = 2
+FILE_REQ_RESULT_CANCEL = 0
+FILE_REQ_RESULT_OK     = 1
+FILE_REQ_RESULT_ERROR  = 2
+QUIT_REQ_RESULT_CANCEL = 0
+QUIT_REQ_RESULT_SAVE   = 1
+QUIT_REQ_RESULT_QUIT   = 2
+FLIP_REQ_RESULT_CANCEL = 0
+FLIP_REQ_RESULT_OK     = 1
+FLIP_AXIS_HORIZ        = 0        ; about the horizontal/X axis (top/bottom swap)
+FLIP_AXIS_VERT         = 1        ; about the vertical/Y axis (left/right swap)
 FILE_NAME_MAX        = 12
 FILE_DIR_ROWS        = 5
 FILE_DIR_MAX         = 16
@@ -89,8 +99,12 @@ paint_state_init:
         sta fill_type_apply
         sta file_req_result
         sta file_req_mode
+        sta quit_req_result
+        sta quit_requested
         sta file_save_status
         sta file_load_status
+        sta flip_req_result
+        sta flip_axis
         lda #8                  ; MEGA65/C64 default device
         sta file_req_drive
         lda #0                  ; default DPaint brush: single pixel
@@ -148,6 +162,10 @@ fill_type_apply: .byte 0        ; nonzero while paint tools apply Fill Type
 file_req_mode:   .byte FILE_REQ_MODE_LOAD ; 0=Load Picture, 1=Save Picture
 file_req_drive:  .byte 8        ; selected device number, 8..11
 file_req_result: .byte 0        ; 0=cancel/no-op, 1=accepted
+quit_req_result: .byte 0        ; 0=cancel/no-op, 1=save then quit, 2=quit now
+quit_requested:  .byte 0        ; top-level main loop exits to BASIC when set
+flip_req_result: .byte 0        ; 0=cancel/no-op, 1=picture flipped
+flip_axis:       .byte 0        ; FLIP_AXIS_* chosen by Picture>Flip
 file_name_len:   .byte 8        ; base filename only; .pic/.pal are appended on save
 file_name_buf:   .text "untitled", 0
                  .fill FILE_NAME_MAX + 1 - 9, 0

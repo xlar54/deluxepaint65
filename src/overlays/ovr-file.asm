@@ -257,14 +257,47 @@ file_accept_delete_exists:
         jsr file_draw_buttons
         bra file_loop
 
-file_accept_ok:
-        lda #1
-        sta file_req_result
-
 file_close:
+        jsr file_close_restore
+        rts
+
+file_accept_ok:
+        jsr file_close_restore
+        jmp file_execute_action
+
+file_close_restore:
         jsr file_set_outer
         jsr modal_restore_under
-        jsr modal_wait_left_release
+        jmp modal_wait_left_release
+
+file_execute_action:
+        lda #FILE_REQ_RESULT_ERROR
+        sta file_req_result
+
+        lda file_req_mode
+        cmp #FILE_REQ_MODE_SAVE
+        bne file_exec_delete_check
+        jsr picture_save_visible
+        bcs file_exec_done
+        lda #FILE_REQ_RESULT_OK
+        sta file_req_result
+        rts
+
+file_exec_delete_check:
+        cmp #FILE_REQ_MODE_DELETE
+        bne file_exec_load
+        jsr picture_delete_files
+        bcs file_exec_done
+        lda #FILE_REQ_RESULT_OK
+        sta file_req_result
+        rts
+
+file_exec_load:
+        jsr picture_load_visible
+        bcs file_exec_done
+        lda #FILE_REQ_RESULT_OK
+        sta file_req_result
+file_exec_done:
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -837,6 +870,8 @@ file_dir_row_y:
         .byte FILE_LIST_Y + 36
         .byte FILE_LIST_Y + 46
 
+        .include "../paint/files.asm"
+
 file_hit_x:       .word 0
 file_hit_y:       .byte 0
 file_hit_w:       .word 0
@@ -850,5 +885,5 @@ file_confirm:     .byte 0
 file_status_lo:   .byte 0
 file_status_hi:   .byte 0
 
-        .cerror * > OVR_WINDOW_ADDR + OVR_WINDOW_SIZE, "file requester overlay exceeds OVR_WINDOW_SIZE"
-        .fill OVR_WINDOW_ADDR + OVR_WINDOW_SIZE - *, 0
+        .cerror * > OVR_WINDOW_ADDR + OVR_FILE_WINDOW_SIZE, "file requester overlay exceeds OVR_FILE_WINDOW_SIZE"
+        .fill OVR_WINDOW_ADDR + OVR_FILE_WINDOW_SIZE - *, 0

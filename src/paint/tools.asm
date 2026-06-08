@@ -205,18 +205,7 @@ tff_commit:
         sta line_col
         jsr draw_line
 
-        jsr tff_seed_from_bbox
-        lda tff_seedx
-        sta flood_x
-        lda tff_seedx+1
-        sta flood_x+1
-        lda tff_seedy
-        sta flood_y
-        lda draw_color
-        sta flood_color
-        lda #0
-        sta flood_mode
-        jsr ovr_floodfill_invoke
+        jsr tff_scanline_fill
 
         lda #0
         sta tool_drag_active
@@ -261,23 +250,108 @@ _tffc_maxy:
 _tffc_done:
         rts
 
-tff_seed_from_bbox:
-        clc
-        lda tff_minx
-        adc tff_maxx
-        sta tff_seedx
-        lda tff_minx+1
-        adc tff_maxx+1
-        sta tff_seedx+1
-        lsr tff_seedx+1
-        ror tff_seedx
-
-        clc
+; Fill a closed freehand outline without a seed flood.  For each row in the stroke bbox,
+; find the outermost outline pixels and fill the interior span between them.
+tff_scanline_fill:
+        jsr tool_fill_type_on
         lda tff_miny
-        adc tff_maxy
-        ror
-        sta tff_seedy
-        rts
+        sta tff_scany
+
+_tsf_row:
+        lda #0
+        sta tff_hit
+        lda tff_minx
+        sta tff_scanx
+        lda tff_minx+1
+        sta tff_scanx+1
+
+_tsf_col:
+        lda tff_maxx+1
+        cmp tff_scanx+1
+        bcc _tsf_row_done
+        bne _tsf_check
+        lda tff_maxx
+        cmp tff_scanx
+        bcc _tsf_row_done
+
+_tsf_check:
+        lda tff_scanx
+        sta plot_x
+        lda tff_scanx+1
+        sta plot_x+1
+        lda tff_scany
+        sta plot_y
+        jsr canvas_get_pixel
+        cmp draw_color
+        bne _tsf_next_col
+
+        lda tff_hit
+        bne _tsf_store_right
+        lda #1
+        sta tff_hit
+        lda tff_scanx
+        sta tff_left
+        lda tff_scanx+1
+        sta tff_left+1
+
+_tsf_store_right:
+        lda tff_scanx
+        sta tff_right
+        lda tff_scanx+1
+        sta tff_right+1
+
+_tsf_next_col:
+        inc tff_scanx
+        bne _tsf_col
+        inc tff_scanx+1
+        bra _tsf_col
+
+_tsf_row_done:
+        lda tff_hit
+        beq _tsf_next_row
+
+        lda tff_left
+        sta line_x0
+        lda tff_left+1
+        sta line_x0+1
+        inc line_x0
+        bne +
+        inc line_x0+1
++
+        lda tff_right
+        sta line_x1
+        lda tff_right+1
+        sta line_x1+1
+        lda line_x1
+        bne +
+        dec line_x1+1
++      dec line_x1
+
+        lda line_x1+1
+        cmp line_x0+1
+        bcc _tsf_next_row
+        bne _tsf_fill
+        lda line_x1
+        cmp line_x0
+        bcc _tsf_next_row
+
+_tsf_fill:
+        lda tff_scany
+        sta line_y0
+        sta line_y1
+        lda draw_color
+        sta line_col
+        jsr fill_hline
+
+_tsf_next_row:
+        lda tff_scany
+        cmp tff_maxy
+        beq _tsf_done
+        inc tff_scany
+        bra _tsf_row
+
+_tsf_done:
+        jmp tool_fill_type_off
 
 ;--- point: single-click flood fill (left = FG, right = BG) ---
 th_point:
@@ -3727,8 +3801,11 @@ tff_minx:         .word 0
 tff_maxx:         .word 0
 tff_miny:         .byte 0
 tff_maxy:         .byte 0
-tff_seedx:        .word 0
-tff_seedy:        .byte 0
+tff_scanx:        .word 0
+tff_scany:        .byte 0
+tff_left:         .word 0
+tff_right:        .word 0
+tff_hit:          .byte 0
 
 bx0:              .word 0
 by0:              .byte 0

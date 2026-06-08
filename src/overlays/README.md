@@ -19,7 +19,8 @@ file so a resident invoker can DMA the overlay into `OVR_WINDOW_ADDR` and
 `jmp OVR_WINDOW_ADDR`, just like the mega-simcity overlays.
 
 Rules:
-- Overlay code/data must fit within `OVR_WINDOW_SIZE` (`$1000` bytes).
+- Overlay code/data must fit within `OVR_WINDOW_SIZE` (`$1000` bytes), except
+  `ovr-file`, which is an 8KB requester/disk-I/O overlay using `$A000-$BFFF`.
 - Preserve resident state unless the overlay's contract says otherwise.
 - Return with `rts` when the modal action is complete.
 - Do not assume an overlay remains resident after returning; the next overlay
@@ -29,6 +30,7 @@ Rules:
   draw with `modal_bevel_box`, `modal_rect`, and `modal_draw_text_zp`,
   then call `modal_restore_under`.
 
-Current overlays include `ovr-about`, `ovr-fill`, `ovr-file`, and the non-modal
-`ovr-flood` worker. Planned paint overlay candidates include brush modes,
-stencil/range tools, text options, and larger tool configuration panels.
+Current overlays include `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-quit`,
+`ovr-flip`, and the non-modal `ovr-flood` worker. Planned paint overlay
+candidates include brush modes, stencil/range tools, text options, and larger
+tool configuration panels.

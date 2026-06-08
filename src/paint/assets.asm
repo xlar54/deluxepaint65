@@ -49,10 +49,28 @@ _abl_flood:
         bcs _abl_flood_failed
         lda #1
         sta asset_ovr_flood_ready
-        rts
+        bra _abl_quit
 _abl_flood_failed:
         lda #0
         sta asset_ovr_flood_ready
+_abl_quit:
+        jsr asset_load_ovr_quit
+        bcs _abl_quit_failed
+        lda #1
+        sta asset_ovr_quit_ready
+        bra _abl_flip
+_abl_quit_failed:
+        lda #0
+        sta asset_ovr_quit_ready
+_abl_flip:
+        jsr asset_load_ovr_flip
+        bcs _abl_flip_failed
+        lda #1
+        sta asset_ovr_flip_ready
+        rts
+_abl_flip_failed:
+        lda #0
+        sta asset_ovr_flip_ready
         rts
 
 asset_load_uifont:
@@ -125,9 +143,9 @@ asset_load_ovr_file:
         sta asset_name_ptr+1
         lda #ovr_file_name_end - ovr_file_name
         sta asset_name_len
-        lda #<OVR_ASSET_SIZE
+        lda #<OVR_FILE_ASSET_SIZE
         sta asset_size
-        lda #>OVR_ASSET_SIZE
+        lda #>OVR_FILE_ASSET_SIZE
         sta asset_size+1
         lda #<ATTIC_OVR_FILE_ADDR
         sta asset_dst_addr
@@ -157,6 +175,48 @@ asset_load_ovr_flood:
         lda #ATTIC_OVR_FLOOD_BANK
         sta asset_dst_bank
         lda #ATTIC_OVR_FLOOD_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+asset_load_ovr_quit:
+        lda #<ovr_quit_name
+        sta asset_name_ptr
+        lda #>ovr_quit_name
+        sta asset_name_ptr+1
+        lda #ovr_quit_name_end - ovr_quit_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_QUIT_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_QUIT_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_QUIT_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_QUIT_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+asset_load_ovr_flip:
+        lda #<ovr_flip_name
+        sta asset_name_ptr
+        lda #>ovr_flip_name
+        sta asset_name_ptr+1
+        lda #ovr_flip_name_end - ovr_flip_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_FLIP_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_FLIP_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_FLIP_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_FLIP_MB
         sta asset_dst_mb
         jmp asset_load_to_attic
 
@@ -247,6 +307,14 @@ ovr_flood_name:
         .text "ovr-flood"
 ovr_flood_name_end:
 
+ovr_quit_name:
+        .text "ovr-quit"
+ovr_quit_name_end:
+
+ovr_flip_name:
+        .text "ovr-flip"
+ovr_flip_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -259,3 +327,5 @@ asset_ovr_about_ready:  .byte 0
 asset_ovr_filltype_ready: .byte 0
 asset_ovr_file_ready:   .byte 0
 asset_ovr_flood_ready:  .byte 0
+asset_ovr_quit_ready:   .byte 0
+asset_ovr_flip_ready:   .byte 0
