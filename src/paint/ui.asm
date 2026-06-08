@@ -43,7 +43,7 @@ ui_draw:
 ;---------------------------------------------------------------------------------------
 ui_titlebar:
         #FILL 0, 0, SCREEN_W, TITLEBAR_H, TITLEBAR_COL
-        jmp menu_bar_show_title          ; default: "DeluxePaint 65" (hover reveals menus)
+        jmp menu_bar_show_title          ; default: title/status (hover reveals menus)
 
 ;---------------------------------------------------------------------------------------
 ; ui_draw_title_text - draw the title/status strip with a resident bitmap UI font.
@@ -1441,7 +1441,7 @@ _uhr_done:
 ;---------------------------------------------------------------------------------------
 ; Strings + icon data + scratch
 ;---------------------------------------------------------------------------------------
-ui_title_str:   .text "DeluxePaint", 0
+ui_title_str:   .text "DeluxePaint65", 0
 
 ; --- 24x16 brush bank preview (3 bytes/row; left byte bit7 = col0) ---
 brush_bank_data:
@@ -1520,8 +1520,8 @@ icon_data:
         .byte $00, $00, $00, $00, $00, $00, $00, $00
         .byte $00, $00, $00, $00, $00, $00, $00, $00
         ; GR grid
-        .byte $FF, $C0, $84, $40, $84, $40, $FF, $C0
-        .byte $84, $40, $84, $40, $84, $40, $FF, $C0
+        .byte $7F, $C0, $44, $40, $44, $40, $7F, $C0
+        .byte $44, $40, $44, $40, $7F, $C0, $00, $00
         ; SY symmetry
         .byte $08, $00, $1C, $00, $3E, $00, $7F, $00
         .byte $7F, $00, $3E, $00, $1C, $00, $08, $00

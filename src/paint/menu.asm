@@ -19,47 +19,192 @@
 ; menus are opened with a LEFT click on the bar (not the Amiga "hold menu button" model).
 ;=======================================================================================
 
-MENU_COUNT      = 2
-MENU_PANEL_W    = 56            ; drop-down width in pixels (7 char cells)
+MENU_COUNT      = 7
 MENU_ITEM_H     = 8             ; one char cell per item
 MENU_PANEL_BG   = 12            ; light grey panel face
 MENU_HILITE_BG  = 14            ; light blue highlight bar
 MENU_TEXT_COL   = 0             ; black text
+TITLE_MODE_X    = 122           ; "DeluxePaint65" plus a small gap
 
 ; Command ids (returned by a menu pick, executed by menu_dispatch).
 CMD_NONE        = 0
-CMD_CLEAR       = 1
-CMD_ABOUT       = 2
+CMD_ABOUT       = 1
+CMD_LOAD        = 2
+CMD_SAVE        = 3
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
 ;=======================================================================================
-; Menu bar tables (parallel arrays, indexed 0..MENU_COUNT-1)
+; Menu bar tables (parallel arrays, indexed 0..MENU_COUNT-1).
+; The visible menu titles are documented in the DeluxePaint IV manual:
+; Picture, Brush, Mode, Anim, Color, Effect, Prefs.
 ;=======================================================================================
-mbar_x:         .byte 4, 44             ; title pixel x on the bar
-mbar_w:         .byte 36, 36            ; clickable width of the title
-mtitle_lo:      .byte <s_pict, <s_help
-mtitle_hi:      .byte >s_pict, >s_help
-mitemcount:     .byte 2, 1
-mitems_lo:      .byte <items_pict, <items_help
-mitems_hi:      .byte >items_pict, >items_help
+mbar_x_lo:      .byte <2, <62, <106, <142, <178, <222, <274
+mbar_x_hi:      .byte >2, >62, >106, >142, >178, >222, >274
+mbar_w:         .byte 58, 42, 34, 34, 42, 50, 42
 
-s_brand:        .text "DeluxePaint 65", 0
-s_pict:         .text "Pict", 0
-s_help:         .text "Help", 0
-s_clear:        .text "Clear", 0
-s_about:        .text "About", 0
+; Drop-down panels can be wider than the title and right-edge menus are pulled left.
+mpanel_x_lo:    .byte <2, <62, <106, <142, <178, <208, <224
+mpanel_x_hi:    .byte >2, >62, >106, >142, >178, >208, >224
+mpanel_w:       .byte 136, 80, 72, 80, 96, 112, 96
+
+mtitle_lo:      .byte <s_picture_t, <s_brush_t, <s_mode_t, <s_anim_t, <s_color_t, <s_effect_t, <s_prefs_t
+mtitle_hi:      .byte >s_picture_t, >s_brush_t, >s_mode_t, >s_anim_t, >s_color_t, >s_effect_t, >s_prefs_t
+mitemcount:     .byte 11, 10, 10, 7, 9, 7, 11
+mitems_lo:      .byte <items_picture, <items_brush, <items_mode, <items_anim, <items_color, <items_effect, <items_prefs
+mitems_hi:      .byte >items_picture, >items_brush, >items_mode, >items_anim, >items_color, >items_effect, >items_prefs
+
+s_brand:        .text "DeluxePaint65", 0
+s_picture_t:    .text "Picture", 0
+s_brush_t:      .text "Brush", 0
+s_mode_t:       .text "Mode", 0
+s_anim_t:       .text "Anim", 0
+s_color_t:      .text "Color", 0
+s_effect_t:     .text "Effect", 0
+s_prefs_t:      .text "Prefs", 0
+
+s_load:         .text "Load...", 0
+s_save:         .text "Save...", 0
+s_delete:       .text "Delete...", 0
+s_print:        .text "Print...", 0
+s_flip:         .text "Flip", 0
+s_spare:        .text "Spare", 0
+s_page_size:    .text "Page Size...", 0
+s_show_page:    .text "Show Page", 0
+s_screen_fmt:   .text "Screen Format...", 0
+s_about:        .text "About...", 0
+s_quit:         .text "Quit", 0
+
+s_restore:      .text "Restore", 0
+s_size:         .text "Size", 0
+s_edge:         .text "Edge", 0
+s_rotate:       .text "Rotate", 0
+s_bend:         .text "Bend", 0
+s_handle:       .text "Handle", 0
+
+s_matte:        .text "Matte", 0
+s_color_mode:   .text "Color", 0
+s_replc:        .text "Replc", 0
+s_smear:        .text "Smear", 0
+s_shade:        .text "Shade", 0
+s_blend:        .text "Blend", 0
+s_cycle:        .text "Cycle", 0
+s_smooth:       .text "Smooth", 0
+s_mix:          .text "Mix", 0
+s_hbrite:       .text "HBrite", 0
+
+s_animbrush:    .text "AnimBrush", 0
+s_move:         .text "Move...", 0
+s_frames:       .text "Frames", 0
+s_control:      .text "Control", 0
+s_method:       .text "Method", 0
+
+s_ranges:       .text "Ranges...", 0
+s_palette:      .text "Palette", 0
+s_color_set:    .text "Color Set", 0
+s_bg_to_fg:     .text "BG to FG", 0
+s_bg_swap_fg:   .text "BG swap FG", 0
+s_remap:        .text "Remap", 0
+s_recompute:    .text "Recompute", 0
+s_brush_item:   .text "Brush", 0
+
+s_stencil:      .text "Stencil", 0
+s_lighttable:   .text "LightTable", 0
+s_background:   .text "Background", 0
+s_antialias:    .text "AntiAlias", 0
+s_process:      .text "Process", 0
+s_translucency: .text "Translucency", 0
+s_perspective:  .text "Perspective", 0
+
+s_coords:       .text "Coords", 0
+s_fastfb:       .text "Fast FB", 0
+s_multicycle:   .text "MultiCycle", 0
+s_be_square:    .text "Be Square", 0
+s_workbench:    .text "Workbench", 0
+s_exclbrush:    .text "ExclBrush", 0
+s_autotransp:   .text "AutoTransp", 0
+s_no_icons:     .text "No Icons", 0
+s_autogrid:     .text "AutoGrid", 0
+s_originul:     .text "OriginUL", 0
+s_fastadjust:   .text "FastAdjust", 0
 
 ; Item record = strlo, strhi, cmd (3 bytes each).
-items_pict:
-        .byte <s_clear, >s_clear, CMD_CLEAR
+items_picture:
+        .byte <s_load, >s_load, CMD_LOAD
+        .byte <s_save, >s_save, CMD_SAVE
+        .byte <s_delete, >s_delete, CMD_NONE
+        .byte <s_print, >s_print, CMD_NONE
+        .byte <s_flip, >s_flip, CMD_NONE
+        .byte <s_spare, >s_spare, CMD_NONE
+        .byte <s_page_size, >s_page_size, CMD_NONE
+        .byte <s_show_page, >s_show_page, CMD_NONE
+        .byte <s_screen_fmt, >s_screen_fmt, CMD_NONE
         .byte <s_about, >s_about, CMD_ABOUT
-items_help:
-        .byte <s_about, >s_about, CMD_ABOUT
+        .byte <s_quit, >s_quit, CMD_NONE
+items_brush:
+        .byte <s_load, >s_load, CMD_NONE
+        .byte <s_save, >s_save, CMD_NONE
+        .byte <s_restore, >s_restore, CMD_NONE
+        .byte <s_spare, >s_spare, CMD_NONE
+        .byte <s_size, >s_size, CMD_NONE
+        .byte <s_flip, >s_flip, CMD_NONE
+        .byte <s_edge, >s_edge, CMD_NONE
+        .byte <s_rotate, >s_rotate, CMD_NONE
+        .byte <s_bend, >s_bend, CMD_NONE
+        .byte <s_handle, >s_handle, CMD_NONE
+items_mode:
+        .byte <s_matte, >s_matte, CMD_NONE
+        .byte <s_color_mode, >s_color_mode, CMD_NONE
+        .byte <s_replc, >s_replc, CMD_NONE
+        .byte <s_smear, >s_smear, CMD_NONE
+        .byte <s_shade, >s_shade, CMD_NONE
+        .byte <s_blend, >s_blend, CMD_NONE
+        .byte <s_cycle, >s_cycle, CMD_NONE
+        .byte <s_smooth, >s_smooth, CMD_NONE
+        .byte <s_mix, >s_mix, CMD_NONE
+        .byte <s_hbrite, >s_hbrite, CMD_NONE
+items_anim:
+        .byte <s_animbrush, >s_animbrush, CMD_NONE
+        .byte <s_load, >s_load, CMD_NONE
+        .byte <s_save, >s_save, CMD_NONE
+        .byte <s_move, >s_move, CMD_NONE
+        .byte <s_frames, >s_frames, CMD_NONE
+        .byte <s_control, >s_control, CMD_NONE
+        .byte <s_method, >s_method, CMD_NONE
+items_color:
+        .byte <s_ranges, >s_ranges, CMD_NONE
+        .byte <s_cycle, >s_cycle, CMD_NONE
+        .byte <s_palette, >s_palette, CMD_NONE
+        .byte <s_color_set, >s_color_set, CMD_NONE
+        .byte <s_bg_to_fg, >s_bg_to_fg, CMD_NONE
+        .byte <s_bg_swap_fg, >s_bg_swap_fg, CMD_NONE
+        .byte <s_remap, >s_remap, CMD_NONE
+        .byte <s_recompute, >s_recompute, CMD_NONE
+        .byte <s_brush_item, >s_brush_item, CMD_NONE
+items_effect:
+        .byte <s_stencil, >s_stencil, CMD_NONE
+        .byte <s_lighttable, >s_lighttable, CMD_NONE
+        .byte <s_background, >s_background, CMD_NONE
+        .byte <s_antialias, >s_antialias, CMD_NONE
+        .byte <s_process, >s_process, CMD_NONE
+        .byte <s_translucency, >s_translucency, CMD_NONE
+        .byte <s_perspective, >s_perspective, CMD_NONE
+items_prefs:
+        .byte <s_coords, >s_coords, CMD_NONE
+        .byte <s_fastfb, >s_fastfb, CMD_NONE
+        .byte <s_multicycle, >s_multicycle, CMD_NONE
+        .byte <s_be_square, >s_be_square, CMD_NONE
+        .byte <s_workbench, >s_workbench, CMD_NONE
+        .byte <s_exclbrush, >s_exclbrush, CMD_NONE
+        .byte <s_autotransp, >s_autotransp, CMD_NONE
+        .byte <s_no_icons, >s_no_icons, CMD_NONE
+        .byte <s_autogrid, >s_autogrid, CMD_NONE
+        .byte <s_originul, >s_originul, CMD_NONE
+        .byte <s_fastadjust, >s_fastadjust, CMD_NONE
 
 ;=======================================================================================
 ; Menu bar hover behaviour:
-;   - Off the bar  -> the strip shows the program name "DeluxePaint 65" (mode 0).
+;   - Off the bar  -> the strip shows the program name + current painting mode (mode 0).
 ;   - Over the bar -> the strip shows the clickable menu titles (mode 1).
 ; menu_bar_update flips between them (redrawing only on a change) and is called once per
 ; frame from the main loop. While a menu is open its own modal loop runs, so the bar is
@@ -114,6 +259,20 @@ menu_bar_show_title:
         sta modal_text_y
         lda #MENU_TEXT_COL
         sta modal_text_col
+        jsr modal_draw_text_zp
+
+        lda title_mode_lo
+        sta $FA
+        lda title_mode_hi
+        sta $FB
+        lda #<TITLE_MODE_X
+        sta modal_text_x
+        lda #>TITLE_MODE_X
+        sta modal_text_x+1
+        lda #1
+        sta modal_text_y
+        lda #MENU_TEXT_COL
+        sta modal_text_col
         jmp modal_draw_text_zp
 
 ;--- show the clickable menu titles (hover / menu-open state) ---
@@ -132,9 +291,9 @@ _mbd_loop:
         sta $FA
         lda mtitle_hi,x
         sta $FB
-        lda mbar_x,x
+        lda mbar_x_lo,x
         sta modal_text_x
-        lda #0
+        lda mbar_x_hi,x
         sta modal_text_x+1
         lda #1                  ; one pixel down inside the 10px bar
         sta modal_text_y
@@ -152,14 +311,17 @@ _mbd_loop:
 ; If it hit a menu title, open that menu modally and dispatch the result.
 ;=======================================================================================
 menu_bar_click:
-        lda mouse_x+1
-        bne _mbc_done           ; bar titles are all x < 256
         ldx #0
 _mbc_loop:
         lda mouse_x
         sec
-        sbc mbar_x,x
+        sbc mbar_x_lo,x
+        sta mu_tmp
+        lda mouse_x+1
+        sbc mbar_x_hi,x
         bcc _mbc_next           ; mouse_x < title x
+        bne _mbc_next           ; title widths are < 256 pixels
+        lda mu_tmp
         cmp mbar_w,x
         bcc _mbc_hit            ; (mouse_x - title x) < title width
 _mbc_next:
@@ -182,8 +344,12 @@ menu_open:
         sta clip_enable         ; menus draw full-screen, never clipped to the canvas
         lda mu_idx
         tax
-        lda mbar_x,x
+        lda mpanel_x_lo,x
         sta mu_px
+        lda mpanel_x_hi,x
+        sta mu_px+1
+        lda mpanel_w,x
+        sta mu_pw
         lda mitemcount,x
         sta mu_ic
 
@@ -196,18 +362,7 @@ menu_open:
         adc #2
         sta mu_ph
 
-        lda mu_px
-        sta modal_x
-        lda #0
-        sta modal_x+1
-        lda #TITLEBAR_H
-        sta modal_y
-        lda #MENU_PANEL_W
-        sta modal_w
-        lda #0
-        sta modal_w+1
-        lda mu_ph
-        sta modal_h
+        jsr menu_set_panel_rect
         jsr modal_save_under
 
         lda #MENU_PANEL_BG
@@ -229,8 +384,7 @@ _mo_loop:
         jsr menu_hit_item       ; A = item under cursor or $FF
         cmp mu_hi
         beq _mo_nohi
-        sta mu_hi
-        jsr menu_draw_items
+        jsr menu_update_highlight
 _mo_nohi:
         lda mouse_left_click
         beq _mo_loop
@@ -247,6 +401,7 @@ _mo_sel:
         lda (MU_REC),y
         sta mu_cmd
 _mo_close:
+        jsr menu_set_panel_rect
         jsr modal_restore_under ; restore the stashed cells
         ; Consume the closing click completely: wait for the left button to be released
         ; so the same press doesn't bleed through to the paint tools (which draw on the
@@ -259,13 +414,16 @@ _mo_close:
 ; menu_hit_item - return (in A) the item index under the mouse, or $FF if outside.
 ;=======================================================================================
 menu_hit_item:
-        lda mouse_x+1
-        bne _mhi_none
         lda mouse_x
         sec
         sbc mu_px
+        sta mu_tmp
+        lda mouse_x+1
+        sbc mu_px+1
         bcc _mhi_none
-        cmp #MENU_PANEL_W
+        bne _mhi_none
+        lda mu_tmp
+        cmp mu_pw
         bcs _mhi_none
         lda mouse_y
         sec
@@ -282,12 +440,49 @@ _mhi_none:
         rts
 
 ;=======================================================================================
+; menu_update_highlight - A = new highlighted item, or $FF for none.
+; Redraw only the old and new rows so menu hover does not repaint the whole panel.
+;=======================================================================================
+menu_update_highlight:
+        sta mu_newhi
+        lda mu_hi
+        cmp #$FF
+        beq _muh_set_new
+        sta mu_di               ; old highlighted row: repaint it grey
+        lda mu_newhi
+        sta mu_hi
+        jsr menu_draw_item_row
+        bra _muh_draw_new
+_muh_set_new:
+        lda mu_newhi
+        sta mu_hi
+_muh_draw_new:
+        lda mu_hi
+        cmp #$FF
+        beq _muh_done
+        sta mu_di               ; new highlighted row: repaint it highlighted
+        jsr menu_draw_item_row
+_muh_done:
+        rts
+
+;=======================================================================================
 ; menu_draw_items - draw every item row (highlighting item == mu_hi).
 ;=======================================================================================
 menu_draw_items:
         lda #0
         sta mu_di
 _mdi_loop:
+        jsr menu_draw_item_row
+        inc mu_di
+        lda mu_di
+        cmp mu_ic
+        bne _mdi_loop
+        rts
+
+;=======================================================================================
+; menu_draw_item_row - draw row mu_di, highlighting it if mu_di == mu_hi.
+;=======================================================================================
+menu_draw_item_row:
         lda mu_di
         asl
         asl
@@ -300,9 +495,12 @@ _mdi_loop:
         clc
         adc #1
         sta modal_x             ; inside left bevel
-        lda #0
+        lda mu_px+1
+        adc #0
         sta modal_x+1
-        lda #(MENU_PANEL_W-2)
+        lda mu_pw
+        sec
+        sbc #2
         sta modal_w
         lda #0
         sta modal_w+1
@@ -332,18 +530,32 @@ _mdi_setcol:
         clc
         adc #3
         sta modal_text_x
-        lda #0
+        lda mu_px+1
+        adc #0
         sta modal_text_x+1
         lda modal_y
         sta modal_text_y
         lda #MENU_TEXT_COL
         sta modal_text_col
         jsr modal_draw_text_zp
+        rts
 
-        inc mu_di
-        lda mu_di
-        cmp mu_ic
-        bne _mdi_loop
+;=======================================================================================
+; menu_set_panel_rect - restore modal_x/y/w/h to the open drop-down rectangle.
+;=======================================================================================
+menu_set_panel_rect:
+        lda mu_px
+        sta modal_x
+        lda mu_px+1
+        sta modal_x+1
+        lda #TITLEBAR_H
+        sta modal_y
+        lda mu_pw
+        sta modal_w
+        lda #0
+        sta modal_w+1
+        lda mu_ph
+        sta modal_h
         rts
 
 ;=======================================================================================
@@ -367,25 +579,45 @@ menu_set_rec:
 ; menu_dispatch - A = command id -> run the action.
 ;=======================================================================================
 menu_dispatch:
-        cmp #CMD_CLEAR
-        bne _md_chk_about
-        jmp ui_clear_canvas
-_md_chk_about:
         cmp #CMD_ABOUT
-        bne _md_done
+        bne _md_chk_load
         jsr ovr_about_invoke
+        rts
+_md_chk_load:
+        cmp #CMD_LOAD
+        bne _md_chk_save
+        lda #FILE_REQ_MODE_LOAD
+        sta file_req_mode
+        jsr ovr_file_invoke
+        lda file_req_result
+        beq _md_done
+        jsr picture_load_visible
+        rts
+_md_chk_save:
+        cmp #CMD_SAVE
+        bne _md_done
+        lda #FILE_REQ_MODE_SAVE
+        sta file_req_mode
+        jsr ovr_file_invoke
+        lda file_req_result
+        beq _md_done
+        jsr picture_save_visible
 _md_done:
         rts
 
 ;=======================================================================================
 ; State
 ;=======================================================================================
-menu_bar_mode: .byte 0          ; 0 = "DeluxePaint 65" shown, 1 = menu titles shown
+menu_bar_mode: .byte 0          ; 0 = title/status shown, 1 = menu titles shown
+title_mode_lo: .byte <s_color_mode
+title_mode_hi: .byte >s_color_mode
 mu_idx:      .byte 0
-mu_px:       .byte 0
+mu_px:       .word 0
+mu_pw:       .byte 0
 mu_ic:       .byte 0
 mu_ph:       .byte 0
 mu_hi:       .byte 0
+mu_newhi:    .byte 0
 mu_di:       .byte 0
 mu_cmd:      .byte 0
 mu_tmp:      .byte 0

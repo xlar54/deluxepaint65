@@ -55,3 +55,29 @@ ovr_filltype_invoke:
         jmp OVR_WINDOW_ADDR
 _ofti_done:
         rts
+
+;---------------------------------------------------------------------------------------
+; ovr_file_invoke - open the Load/Save requester overlay if the asset loaded.
+; file_req_mode selects the title/action text before calling.
+;---------------------------------------------------------------------------------------
+ovr_file_invoke:
+        lda asset_ovr_file_ready
+        beq _ofi_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_FILE_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_FILE_ADDR
+        .byte ATTIC_OVR_FILE_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_ofi_done:
+        rts

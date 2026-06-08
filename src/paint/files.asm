@@ -1,0 +1,574 @@
+;=======================================================================================
+; paint/files.asm - Picture save/load plumbing.
+;
+; Current M1 file format is intentionally simple and fixed-size:
+;   <name>.pic  raw 8bpp visible-canvas scanlines, x=0..295, y=10..199
+;               (296 * 190 = 56240 bytes, no header)
+;   <name>.pal  raw VIC-IV palette bytes: red[256], green[256], blue[256]
+;               (768 bytes, no header)
+;=======================================================================================
+
+PIC_VISIBLE_X0      = CANVAS_X0
+PIC_VISIBLE_Y0      = TITLEBAR_H
+PIC_VISIBLE_W       = TOOLBOX_X
+PIC_VISIBLE_H       = SCREEN_H - TITLEBAR_H
+PIC_VISIBLE_CELLS   = PIC_VISIBLE_W / 8
+PIC_VISIBLE_X_END   = PIC_VISIBLE_X0 + PIC_VISIBLE_W
+
+;---------------------------------------------------------------------------------------
+; picture_save_visible - save current visible picture area and palette.
+; Uses file_name_buf/file_name_len and file_req_drive from the file requester.
+; Returns carry clear on success, carry set on error. file_save_status mirrors this.
+;---------------------------------------------------------------------------------------
+picture_save_visible:
+        lda #1
+        sta file_save_status
+        lda file_name_len
+        beq _psv_fail
+
+        cli
+        jsr file_build_pic_name
+        jsr file_open_write
+        bcs _psv_fail_sei
+        jsr file_write_picture
+        jsr file_close_write
+        lda file_save_status
+        bne _psv_fail_sei
+
+        jsr file_build_pal_name
+        jsr file_open_write
+        bcs _psv_fail_sei
+        jsr file_write_palette
+        jsr file_close_write
+        lda file_save_status
+        bne _psv_fail_sei
+
+        sei
+        lda #0
+        sta file_save_status
+        clc
+        rts
+
+_psv_fail_sei:
+        sei
+_psv_fail:
+        lda #1
+        sta file_save_status
+        sec
+        rts
+
+;---------------------------------------------------------------------------------------
+; picture_load_visible - load current visible picture area and optional palette.
+; Loads <name>.pic first. If <name>.pal opens, it is loaded too; otherwise the
+; default system palette is restored.
+; Returns carry clear on picture success, carry set on missing/bad .pic.
+;---------------------------------------------------------------------------------------
+picture_load_visible:
+        lda #1
+        sta file_load_status
+        lda file_name_len
+        beq _plv_fail
+
+        cli
+        jsr file_build_pic_read_name
+        jsr file_open_read
+        bcs _plv_fail_sei
+        jsr file_read_picture
+        jsr file_close_read
+
+        ; Palette is optional: failed open/read -> default palette.
+        jsr file_build_pal_read_name
+        jsr file_open_read
+        bcc _plv_read_pal
+        jsr restore_default_palette
+        bra _plv_ok
+
+_plv_read_pal:
+        jsr file_read_palette
+        jsr file_close_read
+
+_plv_ok:
+        sei
+        lda #0
+        sta file_load_status
+        clc
+        rts
+
+_plv_fail_sei:
+        sei
+_plv_fail:
+        lda #1
+        sta file_load_status
+        sec
+        rts
+
+;---------------------------------------------------------------------------------------
+; file_open_write / file_close_write
+; fs_full_name_buf contains a CBM DOS write name such as "@0:ART.PIC,S,W".
+;---------------------------------------------------------------------------------------
+file_open_write:
+        lda #0
+        sta file_save_status
+        sta $90                         ; KERNAL I/O status
+        lda #$00
+        ldx #$00
+        jsr KERNAL_SETBNK               ; data bank 0, filename bank 0
+        lda #1
+        ldx file_req_drive
+        ldy #1
+        jsr KERNAL_SETLFS
+        lda fs_full_name_len
+        ldx #<fs_full_name_buf
+        ldy #>fs_full_name_buf
+        jsr KERNAL_SETNAM
+        jsr KERNAL_OPEN
+        bcs _fow_err
+        ldx #1
+        jsr KERNAL_CHKOUT
+        bcs _fow_close_err
+        clc
+        rts
+_fow_close_err:
+        jsr KERNAL_CLRCHN
+        lda #1
+        jsr KERNAL_CLOSE
+_fow_err:
+        lda #1
+        sta file_save_status
+        sec
+        rts
+
+file_close_write:
+        jsr KERNAL_CLRCHN
+        lda #1
+        jsr KERNAL_CLOSE
+        lda $90
+        beq _fcw_ok
+        lda #1
+        sta file_save_status
+        sec
+        rts
+_fcw_ok:
+        clc
+        rts
+
+;---------------------------------------------------------------------------------------
+; file_open_read / file_close_read
+; fs_full_name_buf contains a CBM DOS read name such as "ART.PIC,S,R".
+;---------------------------------------------------------------------------------------
+file_open_read:
+        lda #0
+        sta file_load_status
+        sta $90                         ; KERNAL I/O status
+        lda #$00
+        ldx #$00
+        jsr KERNAL_SETBNK               ; data bank 0, filename bank 0
+        lda #1
+        ldx file_req_drive
+        ldy #2
+        jsr KERNAL_SETLFS
+        lda fs_full_name_len
+        ldx #<fs_full_name_buf
+        ldy #>fs_full_name_buf
+        jsr KERNAL_SETNAM
+        jsr KERNAL_OPEN
+        bcs _for_err
+        ldx #1
+        jsr KERNAL_CHKIN
+        bcs _for_close_err
+        clc
+        rts
+_for_close_err:
+        jsr KERNAL_CLRCHN
+        lda #1
+        jsr KERNAL_CLOSE
+_for_err:
+        lda #1
+        sta file_load_status
+        sec
+        rts
+
+file_close_read:
+        jsr KERNAL_CLRCHN
+        lda #1
+        jsr KERNAL_CLOSE
+        clc
+        rts
+
+;---------------------------------------------------------------------------------------
+; Name building: @0:<base>.pic,s,w / @0:<base>.pal,s,w
+; The directory filename remains <= 16 chars because base is capped at 12.
+;---------------------------------------------------------------------------------------
+file_build_pic_name:
+        lda #'.'
+        sta fs_ext_buf
+        lda #'p'
+        sta fs_ext_buf+1
+        lda #'i'
+        sta fs_ext_buf+2
+        lda #'c'
+        sta fs_ext_buf+3
+        lda #0
+        sta fs_ext_buf+4
+        bra file_build_full_name
+
+file_build_pal_name:
+        lda #'.'
+        sta fs_ext_buf
+        lda #'p'
+        sta fs_ext_buf+1
+        lda #'a'
+        sta fs_ext_buf+2
+        lda #'l'
+        sta fs_ext_buf+3
+        lda #0
+        sta fs_ext_buf+4
+
+file_build_full_name:
+        ldx #0
+        ldy #0
+_fbn_prefix:
+        lda fs_prefix,y
+        beq _fbn_base
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbn_prefix
+
+_fbn_base:
+        ldy #0
+_fbn_base_loop:
+        cpy file_name_len
+        bcs _fbn_ext
+        lda file_name_buf,y
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbn_base_loop
+
+_fbn_ext:
+        ldy #0
+_fbn_ext_loop:
+        lda fs_ext_buf,y
+        beq _fbn_suffix
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbn_ext_loop
+
+_fbn_suffix:
+        ldy #0
+_fbn_suffix_loop:
+        lda fs_suffix,y
+        beq _fbn_done
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbn_suffix_loop
+_fbn_done:
+        stx fs_full_name_len
+        lda #0
+        sta fs_full_name_buf,x
+        rts
+
+file_build_pic_read_name:
+        lda #'.'
+        sta fs_ext_buf
+        lda #'p'
+        sta fs_ext_buf+1
+        lda #'i'
+        sta fs_ext_buf+2
+        lda #'c'
+        sta fs_ext_buf+3
+        lda #0
+        sta fs_ext_buf+4
+        bra file_build_read_full_name
+
+file_build_pal_read_name:
+        lda #'.'
+        sta fs_ext_buf
+        lda #'p'
+        sta fs_ext_buf+1
+        lda #'a'
+        sta fs_ext_buf+2
+        lda #'l'
+        sta fs_ext_buf+3
+        lda #0
+        sta fs_ext_buf+4
+
+file_build_read_full_name:
+        ldx #0
+        ldy #0
+_fbr_base_loop:
+        cpy file_name_len
+        bcs _fbr_ext
+        lda file_name_buf,y
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbr_base_loop
+
+_fbr_ext:
+        ldy #0
+_fbr_ext_loop:
+        lda fs_ext_buf,y
+        beq _fbr_suffix
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbr_ext_loop
+
+_fbr_suffix:
+        ldy #0
+_fbr_suffix_loop:
+        lda fs_read_suffix,y
+        beq _fbr_done
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbr_suffix_loop
+_fbr_done:
+        stx fs_full_name_len
+        lda #0
+        sta fs_full_name_buf,x
+        rts
+
+;---------------------------------------------------------------------------------------
+; Picture writer: serialize visible pixels as linear scanlines.
+;---------------------------------------------------------------------------------------
+file_write_picture:
+        lda #0
+        sta file_save_status
+        jsr file_begin_pixel_io
+        lda #PIC_VISIBLE_Y0
+        sta fs_y
+        lda #PIC_VISIBLE_H
+        sta fs_rows_left
+
+_fwp_row_loop:
+        lda #<PIC_VISIBLE_X0
+        sta fs_x
+        lda #>PIC_VISIBLE_X0
+        sta fs_x+1
+
+_fwp_pix_loop:
+        php
+        sei
+        lda fs_x
+        sta plot_x
+        lda fs_x+1
+        sta plot_x+1
+        lda fs_y
+        sta plot_y
+        jsr canvas_get_pixel
+        sta fs_byte
+        plp
+
+        lda fs_byte
+        jsr file_emit_byte
+        lda file_save_status
+        bne _fwp_done
+
+        jsr file_advance_x
+        bcc _fwp_pix_loop
+
+        inc fs_y
+        dec fs_rows_left
+        bne _fwp_row_loop
+
+_fwp_done:
+        jsr file_end_pixel_io
+        lda file_save_status
+        beq _fwp_ok
+        sec
+        rts
+_fwp_ok:
+        clc
+        rts
+
+;---------------------------------------------------------------------------------------
+; Picture reader: deserialize raw visible scanlines into the current framebuffer.
+;---------------------------------------------------------------------------------------
+file_read_picture:
+        lda #0
+        sta file_load_status
+        jsr file_begin_pixel_io
+        lda #PIC_VISIBLE_Y0
+        sta fs_y
+        lda #PIC_VISIBLE_H
+        sta fs_rows_left
+
+_frp_row_loop:
+        lda #<PIC_VISIBLE_X0
+        sta fs_x
+        lda #>PIC_VISIBLE_X0
+        sta fs_x+1
+
+_frp_pix_loop:
+        jsr KERNAL_CHRIN
+        sta fs_byte
+
+        php
+        sei
+        lda fs_x
+        sta plot_x
+        lda fs_x+1
+        sta plot_x+1
+        lda fs_y
+        sta plot_y
+        lda fs_byte
+        sta plot_col
+        jsr canvas_plot
+        plp
+
+        jsr file_advance_x
+        bcc _frp_pix_loop
+
+        inc fs_y
+        dec fs_rows_left
+        bne _frp_row_loop
+        jsr file_end_pixel_io
+        clc
+        rts
+
+file_advance_x:
+        inc fs_x
+        bne _fax_cmp
+        inc fs_x+1
+_fax_cmp:
+        lda fs_x+1
+        cmp #>PIC_VISIBLE_X_END
+        bcc _fax_more
+        bne _fax_done
+        lda fs_x
+        cmp #<PIC_VISIBLE_X_END
+        bcc _fax_more
+_fax_done:
+        sec
+        rts
+_fax_more:
+        clc
+        rts
+
+file_begin_pixel_io:
+        lda mag_suppress
+        sta fs_saved_mag_suppress
+        lda clip_enable
+        sta fs_saved_clip_enable
+        lda #1
+        sta mag_suppress
+        lda #0
+        sta clip_enable
+        rts
+
+file_end_pixel_io:
+        lda fs_saved_mag_suppress
+        sta mag_suppress
+        lda fs_saved_clip_enable
+        sta clip_enable
+        rts
+
+;---------------------------------------------------------------------------------------
+; Palette writer: red[256], green[256], blue[256].
+;---------------------------------------------------------------------------------------
+file_write_palette:
+        lda #0
+        sta file_save_status
+        sta fs_pal_idx
+_fwpal_r:
+        ldx fs_pal_idx
+        lda $D100,x
+        jsr file_emit_byte
+        lda file_save_status
+        bne _fwpal_done
+        inc fs_pal_idx
+        bne _fwpal_r
+
+        lda #0
+        sta fs_pal_idx
+_fwpal_g:
+        ldx fs_pal_idx
+        lda $D200,x
+        jsr file_emit_byte
+        lda file_save_status
+        bne _fwpal_done
+        inc fs_pal_idx
+        bne _fwpal_g
+
+        lda #0
+        sta fs_pal_idx
+_fwpal_b:
+        ldx fs_pal_idx
+        lda $D300,x
+        jsr file_emit_byte
+        lda file_save_status
+        bne _fwpal_done
+        inc fs_pal_idx
+        bne _fwpal_b
+
+_fwpal_done:
+        lda file_save_status
+        beq _fwpal_ok
+        sec
+        rts
+_fwpal_ok:
+        clc
+        rts
+
+;---------------------------------------------------------------------------------------
+; Palette reader: red[256], green[256], blue[256].
+;---------------------------------------------------------------------------------------
+file_read_palette:
+        lda #0
+        sta file_load_status
+        sta fs_pal_idx
+_frpal_r:
+        jsr KERNAL_CHRIN
+        ldx fs_pal_idx
+        sta $D100,x
+        inc fs_pal_idx
+        bne _frpal_r
+
+        lda #0
+        sta fs_pal_idx
+_frpal_g:
+        jsr KERNAL_CHRIN
+        ldx fs_pal_idx
+        sta $D200,x
+        inc fs_pal_idx
+        bne _frpal_g
+
+        lda #0
+        sta fs_pal_idx
+_frpal_b:
+        jsr KERNAL_CHRIN
+        ldx fs_pal_idx
+        sta $D300,x
+        inc fs_pal_idx
+        bne _frpal_b
+        clc
+        rts
+
+file_emit_byte:
+        jsr KERNAL_CHROUT
+        lda $90
+        beq _feb_ok
+        lda #1
+        sta file_save_status
+_feb_ok:
+        rts
+
+fs_prefix:      .text "@0:", 0
+fs_suffix:      .text ",s,w", 0
+fs_read_suffix: .text ",s,r", 0
+
+fs_ext_buf:        .fill 5, 0
+fs_full_name_len:  .byte 0
+fs_full_name_buf:  .fill 24, 0
+fs_x:              .word 0
+fs_y:              .byte 0
+fs_rows_left:      .byte 0
+fs_byte:           .byte 0
+fs_saved_mag_suppress: .byte 0
+fs_saved_clip_enable:  .byte 0
+fs_pal_idx:        .byte 0

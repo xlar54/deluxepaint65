@@ -92,10 +92,17 @@ CHAR_CODE_BASE          = $1000         ; $40000/64
 PTR                     = $FC           ; 4-byte zero-page pointer (graphics lib)
 CB_PTR                  = $F0           ; 4-byte Attic pointer for custom brush pixels
 
-; KERNAL calls used only by the boot asset loader.
+; KERNAL calls used by the boot asset loader and picture save/load plumbing.
 KERNAL_SETBNK           = $FF6B
 KERNAL_SETLFS           = $FFBA
 KERNAL_SETNAM           = $FFBD
+KERNAL_OPEN             = $FFC0
+KERNAL_CLOSE            = $FFC3
+KERNAL_CHKIN            = $FFC6
+KERNAL_CHKOUT           = $FFC9
+KERNAL_CLRCHN           = $FFCC
+KERNAL_CHRIN            = $FFCF
+KERNAL_CHROUT           = $FFD2
 KERNAL_LOAD             = $FFD5
 
 ; Boot asset staging and Attic slots.
@@ -125,11 +132,14 @@ ATTIC_OVR_FILLTYPE_MB   = $80
 ATTIC_OVR_FILLTYPE_BANK = $04
 ATTIC_OVR_FILLTYPE_ADDR = $1000
 ATTIC_OVR_FILLTYPE_PHYS = $8041000
+ATTIC_OVR_FILE_MB       = $80
+ATTIC_OVR_FILE_BANK     = $04
+ATTIC_OVR_FILE_ADDR     = $2000
+ATTIC_OVR_FILE_PHYS     = $8042000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
-MODE_TEXT40     = 1
-MODE_TEXT80     = 2
+; Mode slots 1 and 2 were retired with the old character-mode text renderer.
 MODE_BITMAP40   = 3
 MODE_BITMAP80   = 4
 MODE_NCM40      = 5
@@ -293,6 +303,7 @@ _wr_wait:
         .include "paint/undo.asm"
         .include "paint/modal.asm"
         .include "paint/overlays.asm"
+        .include "paint/files.asm"
         .include "paint/ui.asm"
         .include "paint/menu.asm"
 
@@ -310,7 +321,6 @@ _wr_wait:
         .include "graphics/floodfill.asm"
         .include "graphics/gradient.asm"
         .include "graphics/gradfill.asm"
-        .include "graphics/text.asm"
 
 ;=======================================================================================
 ; Build-time guard: resident code must not grow into the overlay window at $A000.

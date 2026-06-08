@@ -42,6 +42,10 @@ FILL_GRAD_SHAPE      = 3
 FILL_GRAD_CIR        = 4
 FILL_GRAD_CON        = 5
 
+FILE_REQ_MODE_LOAD   = 0
+FILE_REQ_MODE_SAVE   = 1
+FILE_NAME_MAX        = 12
+
 ;---------------------------------------------------------------------------------------
 ; paint_state_init - establish defaults
 ;---------------------------------------------------------------------------------------
@@ -78,6 +82,12 @@ paint_state_init:
         sta fill_type_dither
         sta fill_type_grad
         sta fill_type_apply
+        sta file_req_result
+        sta file_req_mode
+        sta file_save_status
+        sta file_load_status
+        lda #8                  ; MEGA65/C64 default device
+        sta file_req_drive
         lda #0                  ; default DPaint brush: single pixel
         sta brush_size
         ; clear per-tool filled/unfilled flags
@@ -130,5 +140,13 @@ fill_type_random: .byte 0       ; random dither toggle
 fill_type_dither: .byte 0       ; simple dither on/off for now
 fill_type_grad: .byte FILL_GRAD_H ; selected range/gradient direction
 fill_type_apply: .byte 0        ; nonzero while paint tools apply Fill Type
+file_req_mode:   .byte FILE_REQ_MODE_LOAD ; 0=Load Picture, 1=Save Picture
+file_req_drive:  .byte 8        ; selected device number, 8..11
+file_req_result: .byte 0        ; 0=cancel/no-op, 1=accepted
+file_name_len:   .byte 8        ; base filename only; .pic/.pal are appended on save
+file_name_buf:   .text "untitled", 0
+                 .fill FILE_NAME_MAX + 1 - 9, 0
+file_save_status: .byte 0       ; 0=last save ok/no-op, nonzero=error
+file_load_status: .byte 0       ; 0=last load ok/no-op, nonzero=error
 ; per-tool filled(1)/unfilled(0) flag (indexed by TOOL_*; 16 entries)
 shape_fill:      .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

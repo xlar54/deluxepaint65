@@ -10,6 +10,7 @@ if exist target\plus4 del /q target\plus4
 if exist target\uifont del /q target\uifont
 if exist target\ovr-about del /q target\ovr-about
 if exist target\ovr-fill del /q target\ovr-fill
+if exist target\ovr-file del /q target\ovr-file
 
 if not exist 64tass.exe (
     echo 64tass.exe not found in repo root.
@@ -28,6 +29,9 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-fill.asm -l target\ovr-fill.lbl -L target\ovr-fill.lst -o target\ovr-fill
 if errorlevel 1 exit /b 1
 
+64tass.exe --cbm-prg -a src\overlays\ovr-file.asm -l target\ovr-file.lbl -L target\ovr-file.lst -o target\ovr-file
+if errorlevel 1 exit /b 1
+
 pushd target || exit /b 1
 if not exist deluxepaint65.d81 (
     c1541.exe -format "deluxepaint65,01" d81 deluxepaint65.d81
@@ -37,7 +41,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file
 if errorlevel 1 (
     popd
     exit /b 1

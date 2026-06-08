@@ -1,5 +1,5 @@
 screen_mode:
-        ; Text/bitmap modes store visible columns (40 or 80).
+        ; Bitmap modes store visible columns (40 or 80).
         ; NCM modes store visible 16-pixel cells (20 or 40); helpers that need
         ; the 8-pixel-spaced backing positions multiply this by 2.
         .byte $00
@@ -8,7 +8,7 @@ ssm_mode: .byte 0
 
 ;=======================================================================================
 ; set_screen_mode - Initialize screen mode
-; Input: A = mode (0-6, other values treated as 0)
+; Input: A = mode (0, 3-6; other values restore default screen)
 ; Destroys: A, X, Y, Z, PTR
 ;=======================================================================================
 set_screen_mode:
@@ -48,10 +48,6 @@ _ssm_fcm_init:
 
         ; Branch based on mode
         lda ssm_mode
-        cmp #MODE_TEXT40
-        beq _ssm_text40
-        cmp #MODE_TEXT80
-        beq _ssm_text80
         cmp #MODE_BITMAP40
         beq _ssm_bitmap40
         cmp #MODE_BITMAP80
@@ -61,69 +57,6 @@ _ssm_fcm_init:
         cmp #MODE_NCM80
         beq _ssm_ncm80
         jmp restore_default_screen     ; Fallback
-
-;---------------------------------------------------------------------------------------
-; Text 40-column mode
-;---------------------------------------------------------------------------------------
-_ssm_text40:
-        lda #40
-        sta screen_mode
-
-        lda VIC3_CTRL
-        and #%01011111          ; Clear H640 AND ATTR
-        sta VIC3_CTRL
-
-        lda #80
-        sta VIC4_LINESTPLSB
-        lda #0
-        sta VIC4_LINESTPMSB
-
-        lda #40
-        sta VIC4_CHRCOUNT               ; CHRCOUNT
-
-        lda #25
-        sta VIC4_DISPROWS               ; CHRCOUNT_V - number of rows 
-
-        lda #$50
-        sta VIC4_TEXTXPOS
-        lda #0
-        sta VIC4_TEXTXPOS+1
-        lda #$69
-        sta VIC4_TEXTYPOS
-
-        jmp _ssm_finish_text
-
-;---------------------------------------------------------------------------------------
-; Text 80-column mode
-;---------------------------------------------------------------------------------------
-_ssm_text80:
-        lda #80
-        sta screen_mode
-
-        lda VIC3_CTRL
-        and #%11011111          ; Clear ATTR
-        ora #%10000000          ; Set H640
-        sta VIC3_CTRL
-
-        lda #160
-        sta VIC4_LINESTPLSB
-        lda #0
-        sta VIC4_LINESTPMSB
-
-        lda #80
-        sta VIC4_CHRCOUNT               ; CHRCOUNT
-
-        lda #25
-        sta VIC4_DISPROWS               ; CHRCOUNT_V - number of rows 
-
-        lda #$50
-        sta VIC4_TEXTXPOS
-        lda #0
-        sta VIC4_TEXTXPOS+1
-        lda #$69
-        sta VIC4_TEXTYPOS
-
-        jmp _ssm_finish_text
 
 ;---------------------------------------------------------------------------------------
 ; Bitmap 40-column mode (320×200)
@@ -266,21 +199,6 @@ _ssm_ncm80:
         sta VIC4_CTRL
 
         jmp _ssm_finish_ncm
-
-;---------------------------------------------------------------------------------------
-; Common setup for text modes
-;---------------------------------------------------------------------------------------
-_ssm_finish_text:
-        jsr _ssm_setup_pointers
-
-        ; Clear color RAM with NCM=0 for traditional chars
-        lda #$05                ; Green foreground
-        jsr clear_color_ram_text
-        
-        ; Load custom characters for text mode
-        jsr load_chars
-        
-        jmp _ssm_screen_on
 
 ;---------------------------------------------------------------------------------------
 ; Common setup for bitmap modes

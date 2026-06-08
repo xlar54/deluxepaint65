@@ -1002,7 +1002,7 @@ _cfy_done:
         rts
 
 ;--- text: click places a char cursor, then type via the keyboard ($D610) ---
-; Chars are drawn with draw_petscii on the 8px char grid (same path as the title bar).
+; Chars are rendered as bitmap pixels on the 8px character grid.
 ; Enter -> next line at the start column, DEL -> back a cell, Esc -> finish.
 th_text:
         ; left/right click in the canvas (re)places the text cursor
