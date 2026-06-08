@@ -103,6 +103,42 @@ _plv_fail:
         rts
 
 ;---------------------------------------------------------------------------------------
+; picture_delete_files - delete <name>.pic and optional <name>.pal from file_req_drive.
+; Returns carry clear on success, carry set when the .pic is missing or DOS won't accept
+; the command. The .pal scratch is best-effort because older files may not have one.
+;---------------------------------------------------------------------------------------
+picture_delete_files:
+        lda #1
+        sta file_save_status
+        lda file_name_len
+        beq _pdf_fail
+
+        jsr file_pic_exists
+        bcc _pdf_fail
+
+        cli
+        jsr file_build_pic_scratch_name
+        jsr file_scratch_file
+        bcs _pdf_fail_sei
+
+        jsr file_build_pal_scratch_name
+        jsr file_scratch_file            ; optional companion file; ignore missing .pal
+
+        sei
+        lda #0
+        sta file_save_status
+        clc
+        rts
+
+_pdf_fail_sei:
+        sei
+_pdf_fail:
+        lda #1
+        sta file_save_status
+        sec
+        rts
+
+;---------------------------------------------------------------------------------------
 ; file_dir_load - read the selected drive directory and keep the first visible .pic files.
 ; The CBM directory stream is a BASIC listing. Each line contains a quoted filename; we
 ; parse those names and retain entries ending in ".pic" for the requester list.
@@ -155,11 +191,16 @@ file_dir_clear:
         lda #0
         sta file_dir_count
         sta file_dir_status
-        ldx #(FILE_DIR_ROWS * FILE_DIR_ENTRY_LEN) - 1
+        ldx #0
 _fdc_loop:
         sta file_dir_buf,x
+        inx
+        bne _fdc_loop
+        ldx #(FILE_DIR_MAX * FILE_DIR_ENTRY_LEN) - $100 - 1
+_fdc_tail:
+        sta file_dir_buf+$100,x
         dex
-        bpl _fdc_loop
+        bpl _fdc_tail
         rts
 
 file_dir_read_listing:
@@ -216,7 +257,7 @@ _fdrl_quote:
         bne _fdrl_text                  ; skip disk title line
         jsr file_dir_finish_quote
         lda file_dir_count
-        cmp #FILE_DIR_ROWS
+        cmp #FILE_DIR_MAX
         bcs _fdrl_done
         bra _fdrl_text
 
@@ -231,7 +272,7 @@ _fdrl_line_done:
         lda #0
         sta fs_dir_first_line
         lda file_dir_count
-        cmp #FILE_DIR_ROWS
+        cmp #FILE_DIR_MAX
         bcc _fdrl_line
 
 _fdrl_done:
@@ -386,6 +427,33 @@ _fds_done:
         rts
 
 ;---------------------------------------------------------------------------------------
+; file_pic_exists - current file_name_buf + ".pic" exists on file_req_drive?
+; Returns carry set if the picture file opens and yields at least one byte.
+;---------------------------------------------------------------------------------------
+file_pic_exists:
+        lda file_name_len
+        beq _fpe_no
+
+        cli
+        jsr file_build_pic_read_name
+        jsr file_open_read
+        bcs _fpe_no_sei
+        jsr KERNAL_CHRIN                 ; surface DOS "file not found" / EOF status
+        lda $90
+        sta fs_byte
+        jsr file_close_read
+        sei
+        lda fs_byte
+        bne _fpe_no
+        sec
+        rts
+_fpe_no_sei:
+        sei
+_fpe_no:
+        clc
+        rts
+
+;---------------------------------------------------------------------------------------
 ; file_open_write / file_close_write
 ; fs_full_name_buf contains a CBM DOS write name such as "@0:ART.PIC,S,W".
 ;---------------------------------------------------------------------------------------
@@ -476,6 +544,39 @@ file_close_read:
         lda #1
         jsr KERNAL_CLOSE
         clc
+        rts
+
+;---------------------------------------------------------------------------------------
+; file_scratch_file
+; fs_full_name_buf contains a DOS command such as "S0:ART.PIC".
+;---------------------------------------------------------------------------------------
+file_scratch_file:
+        lda #0
+        sta file_save_status
+        sta $90
+        lda #$00
+        ldx #$00
+        jsr KERNAL_SETBNK
+        lda #15
+        ldx file_req_drive
+        ldy #15
+        jsr KERNAL_SETLFS
+        lda fs_full_name_len
+        ldx #<fs_full_name_buf
+        ldy #>fs_full_name_buf
+        jsr KERNAL_SETNAM
+        jsr KERNAL_OPEN
+        php
+        lda #15
+        jsr KERNAL_CLOSE
+        plp
+        bcs _fsf_err
+        clc
+        rts
+_fsf_err:
+        lda #1
+        sta file_save_status
+        sec
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -611,6 +712,68 @@ _fbr_suffix_loop:
         iny
         bra _fbr_suffix_loop
 _fbr_done:
+        stx fs_full_name_len
+        lda #0
+        sta fs_full_name_buf,x
+        rts
+
+file_build_pic_scratch_name:
+        lda #'.'
+        sta fs_ext_buf
+        lda #'p'
+        sta fs_ext_buf+1
+        lda #'i'
+        sta fs_ext_buf+2
+        lda #'c'
+        sta fs_ext_buf+3
+        lda #0
+        sta fs_ext_buf+4
+        bra file_build_scratch_full_name
+
+file_build_pal_scratch_name:
+        lda #'.'
+        sta fs_ext_buf
+        lda #'p'
+        sta fs_ext_buf+1
+        lda #'a'
+        sta fs_ext_buf+2
+        lda #'l'
+        sta fs_ext_buf+3
+        lda #0
+        sta fs_ext_buf+4
+
+file_build_scratch_full_name:
+        ldx #0
+        ldy #0
+_fbs_prefix:
+        lda fs_scratch_prefix,y
+        beq _fbs_base
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbs_prefix
+
+_fbs_base:
+        ldy #0
+_fbs_base_loop:
+        cpy file_name_len
+        bcs _fbs_ext
+        lda file_name_buf,y
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbs_base_loop
+
+_fbs_ext:
+        ldy #0
+_fbs_ext_loop:
+        lda fs_ext_buf,y
+        beq _fbs_done
+        sta fs_full_name_buf,x
+        inx
+        iny
+        bra _fbs_ext_loop
+_fbs_done:
         stx fs_full_name_len
         lda #0
         sta fs_full_name_buf,x
@@ -842,6 +1005,7 @@ _feb_ok:
         rts
 
 fs_prefix:      .text "@0:", 0
+fs_scratch_prefix: .byte $53, $30, $3A, 0 ; DOS command "S0:"
 fs_suffix:      .text ",s,w", 0
 fs_read_suffix: .text ",s,r", 0
 fs_dir_name:    .text "$", 0
@@ -858,7 +1022,7 @@ fs_saved_clip_enable:  .byte 0
 fs_pal_idx:        .byte 0
 file_dir_count:    .byte 0
 file_dir_status:   .byte 0
-file_dir_buf:      .fill FILE_DIR_ROWS * FILE_DIR_ENTRY_LEN, 0
+file_dir_buf:      .fill FILE_DIR_MAX * FILE_DIR_ENTRY_LEN, 0
 fs_dir_tmp:        .fill FILE_DIR_ENTRY_LEN, 0
 fs_dir_tmp_len:    .byte 0
 fs_dir_idx:        .byte 0

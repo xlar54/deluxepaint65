@@ -31,6 +31,7 @@ CMD_NONE        = 0
 CMD_ABOUT       = 1
 CMD_LOAD        = 2
 CMD_SAVE        = 3
+CMD_DELETE      = 4
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -84,6 +85,12 @@ s_handle:       .text "Handle", 0
 
 s_matte:        .text "Matte", 0
 s_color_mode:   .text "Color", 0
+s_file_saved:   .text "Saved", 0
+s_file_loaded:  .text "Loaded", 0
+s_file_deleted: .text "Deleted", 0
+s_file_save_failed: .text "Save failed", 0
+s_file_load_failed: .text "Load failed", 0
+s_file_delete_failed: .text "Delete failed", 0
 s_replc:        .text "Replc", 0
 s_smear:        .text "Smear", 0
 s_shade:        .text "Shade", 0
@@ -132,7 +139,7 @@ s_fastadjust:   .text "FastAdjust", 0
 items_picture:
         .byte <s_load, >s_load, CMD_LOAD
         .byte <s_save, >s_save, CMD_SAVE
-        .byte <s_delete, >s_delete, CMD_NONE
+        .byte <s_delete, >s_delete, CMD_DELETE
         .byte <s_print, >s_print, CMD_NONE
         .byte <s_flip, >s_flip, CMD_NONE
         .byte <s_spare, >s_spare, CMD_NONE
@@ -592,18 +599,59 @@ _md_chk_load:
         lda file_req_result
         beq _md_done
         jsr picture_load_visible
-        rts
+        bcs _md_load_fail
+        lda #<s_file_loaded
+        ldx #>s_file_loaded
+        jmp menu_set_title_status
+_md_load_fail:
+        lda #<s_file_load_failed
+        ldx #>s_file_load_failed
+        jmp menu_set_title_status
 _md_chk_save:
         cmp #CMD_SAVE
-        bne _md_done
+        bne _md_chk_delete
         lda #FILE_REQ_MODE_SAVE
         sta file_req_mode
         jsr ovr_file_invoke
         lda file_req_result
         beq _md_done
         jsr picture_save_visible
+        bcs _md_save_fail
+        jsr file_dir_load
+        lda #<s_file_saved
+        ldx #>s_file_saved
+        jmp menu_set_title_status
+_md_save_fail:
+        lda #<s_file_save_failed
+        ldx #>s_file_save_failed
+        jmp menu_set_title_status
+_md_chk_delete:
+        cmp #CMD_DELETE
+        bne _md_done
+        lda #FILE_REQ_MODE_DELETE
+        sta file_req_mode
+        jsr ovr_file_invoke
+        lda file_req_result
+        beq _md_done
+        jsr picture_delete_files
+        bcs _md_delete_fail
+        jsr file_dir_load
+        lda #<s_file_deleted
+        ldx #>s_file_deleted
+        jmp menu_set_title_status
+_md_delete_fail:
+        lda #<s_file_delete_failed
+        ldx #>s_file_delete_failed
+        jmp menu_set_title_status
 _md_done:
         rts
+
+menu_set_title_status:
+        sta title_mode_lo
+        stx title_mode_hi
+        lda #0
+        sta menu_bar_mode
+        jmp menu_bar_show_title
 
 ;=======================================================================================
 ; State
