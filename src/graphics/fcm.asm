@@ -1,19 +1,17 @@
 screen_mode:
         ; Bitmap modes store visible columns (40 or 80).
-        ; NCM modes store visible 16-pixel cells (20 or 40); helpers that need
-        ; the 8-pixel-spaced backing positions multiply this by 2.
         .byte $00
 
 ssm_mode: .byte 0
 
 ;=======================================================================================
 ; set_screen_mode - Initialize screen mode
-; Input: A = mode (0, 3-6; other values restore default screen)
+; Input: A = mode (0, 3-4; other values restore default screen)
 ; Destroys: A, X, Y, Z, PTR
 ;=======================================================================================
 set_screen_mode:
         ; Validate mode
-        cmp #7
+        cmp #5
         bcc _ssm_valid
         lda #0                  ; Invalid mode -> BASIC
 _ssm_valid:
@@ -52,10 +50,6 @@ _ssm_fcm_init:
         beq _ssm_bitmap40
         cmp #MODE_BITMAP80
         beq _ssm_bitmap80
-        cmp #MODE_NCM40
-        beq _ssm_ncm40
-        cmp #MODE_NCM80
-        beq _ssm_ncm80
         jmp restore_default_screen     ; Fallback
 
 ;---------------------------------------------------------------------------------------
@@ -124,83 +118,6 @@ _ssm_bitmap80:
         jmp _ssm_finish_bitmap
 
 ;---------------------------------------------------------------------------------------
-; NCM 40-column mode (320×200, 20 chars wide × 16 pixels)
-;---------------------------------------------------------------------------------------
-_ssm_ncm40:
-        lda #20                 ; 20 visible NCM cells, 40 backing positions
-        sta screen_mode
-
-        lda VIC3_CTRL
-        and #%01011111          ; Clear H640 AND clear ATTR first
-        sta VIC3_CTRL
-
-        lda #80                 ; LINESTEP = 40 backing positions x 2 bytes
-        sta VIC4_LINESTPLSB
-        lda #0
-        sta VIC4_LINESTPMSB
-
-        lda #40
-        sta VIC4_CHRCOUNT       ; 40 8-pixel units = 20 NCM cells
-
-        lda #25
-        sta VIC4_DISPROWS               ; CHRCOUNT_V - number of rows 
-
-        lda #$50
-        sta VIC4_TEXTXPOS
-        lda #0
-        sta VIC4_TEXTXPOS+1
-        lda #$69
-        sta VIC4_TEXTYPOS
-
-        ; Enable FCLRHI (bit 2) for FCM on screen codes 256+
-        ; Enable CHR16 (bit 0) for 16-pixel wide characters
-        ; NCM characters must be FCM characters with color RAM bit 3 set
-        lda VIC4_CTRL
-        ora #%00000101          ; Set FCLRHI (bit 2) + CHR16 (bit 0)
-        sta VIC4_CTRL
-
-        jmp _ssm_finish_ncm
-
-;---------------------------------------------------------------------------------------
-; NCM 80-column mode (640×200, 40 chars wide × 16 pixels)
-;---------------------------------------------------------------------------------------
-_ssm_ncm80:
-        lda #40                 ; 40 visible NCM cells, 80 backing positions
-        sta screen_mode
-
-        lda VIC3_CTRL
-        and #%01011111          ; Clear H640 and ATTR first
-        ora #%10000000          ; Then set H640
-        sta VIC3_CTRL
-
-        lda #160                ; LINESTEP = 80 backing positions x 2 bytes
-        sta VIC4_LINESTPLSB
-        lda #0
-        sta VIC4_LINESTPMSB
-
-        lda #80
-        sta VIC4_CHRCOUNT       ; 80 8-pixel units = 40 NCM cells
-
-        lda #25
-        sta VIC4_DISPROWS               ; CHRCOUNT_V - number of rows 
-
-        lda #$50
-        sta VIC4_TEXTXPOS
-        lda #0
-        sta VIC4_TEXTXPOS+1
-        lda #$69
-        sta VIC4_TEXTYPOS
-
-        ; Enable FCLRHI (bit 2) for FCM on screen codes 256+
-        ; Enable CHR16 (bit 0) for 16-pixel wide characters
-        ; NCM characters must be FCM characters with color RAM bit 3 set
-        lda VIC4_CTRL
-        ora #%00000101          ; Set FCLRHI (bit 2) + CHR16 (bit 0)
-        sta VIC4_CTRL
-
-        jmp _ssm_finish_ncm
-
-;---------------------------------------------------------------------------------------
 ; Common setup for bitmap modes
 ;---------------------------------------------------------------------------------------
 _ssm_finish_bitmap:
@@ -213,23 +130,6 @@ _ssm_finish_bitmap:
         
         lda #$00
         jsr clear_bitmap
-        
-        jmp _ssm_screen_on
-
-;---------------------------------------------------------------------------------------
-; Common setup for NCM modes
-;---------------------------------------------------------------------------------------
-_ssm_finish_ncm:
-        jsr _ssm_setup_pointers
-
-        ; Clear color RAM with NCM bit set, palette base 0
-        lda #$00                ; Palette base 0 (colors 0-15)
-        jsr clear_color_ram_ncm
-
-        jsr init_ncm
-        
-        lda #$00                ; Clear to color 0
-        jsr clear_ncm
         
         jmp _ssm_screen_on
 

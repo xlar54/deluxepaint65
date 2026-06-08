@@ -29,6 +29,6 @@ Rules:
   draw with `modal_bevel_box`, `modal_rect`, and `modal_draw_text_zp`,
   then call `modal_restore_under`.
 
-Current requester overlays include `ovr-about` and `ovr-fill`. Planned paint
-overlay candidates include file/load/save requesters, brush modes, stencil/range
-tools, text options, and larger tool configuration panels.
+Current overlays include `ovr-about`, `ovr-fill`, `ovr-file`, and the non-modal
+`ovr-flood` worker. Planned paint overlay candidates include brush modes,
+stencil/range tools, text options, and larger tool configuration panels.

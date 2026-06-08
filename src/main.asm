@@ -136,14 +136,16 @@ ATTIC_OVR_FILE_MB       = $80
 ATTIC_OVR_FILE_BANK     = $04
 ATTIC_OVR_FILE_ADDR     = $2000
 ATTIC_OVR_FILE_PHYS     = $8042000
+ATTIC_OVR_FLOOD_MB      = $80
+ATTIC_OVR_FLOOD_BANK    = $04
+ATTIC_OVR_FLOOD_ADDR    = $3000
+ATTIC_OVR_FLOOD_PHYS    = $8043000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
 ; Mode slots 1 and 2 were retired with the old character-mode text renderer.
 MODE_BITMAP40   = 3
 MODE_BITMAP80   = 4
-MODE_NCM40      = 5
-MODE_NCM80      = 6
 
 ;=======================================================================================
 ; Overlay window + Attic slots (reserved now; populated as overlays are added)
@@ -311,7 +313,6 @@ _wr_wait:
 ; Graphics library (canvas engine)
 ;=======================================================================================
         .include "graphics/fcm.asm"
-        .include "graphics/ncm.asm"             ; set_screen_mode statically references NCM routines
         .include "graphics/bitmap.asm"
         .include "graphics/rectangle.asm"
         .include "graphics/circle.asm"

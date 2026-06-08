@@ -216,7 +216,7 @@ tff_commit:
         sta flood_color
         lda #0
         sta flood_mode
-        jsr flood_fill
+        jsr ovr_floodfill_invoke
 
         lda #0
         sta tool_drag_active
@@ -305,7 +305,7 @@ _thp_do:
         sta flood_color
         lda #0
         sta flood_mode
-        jsr flood_fill
+        jsr ovr_floodfill_invoke
 _thp_done:
         rts
 

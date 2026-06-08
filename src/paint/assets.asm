@@ -40,10 +40,19 @@ _abl_file:
         bcs _abl_file_failed
         lda #1
         sta asset_ovr_file_ready
-        rts
+        bra _abl_flood
 _abl_file_failed:
         lda #0
         sta asset_ovr_file_ready
+_abl_flood:
+        jsr asset_load_ovr_flood
+        bcs _abl_flood_failed
+        lda #1
+        sta asset_ovr_flood_ready
+        rts
+_abl_flood_failed:
+        lda #0
+        sta asset_ovr_flood_ready
         rts
 
 asset_load_uifont:
@@ -130,6 +139,27 @@ asset_load_ovr_file:
         sta asset_dst_mb
         jmp asset_load_to_attic
 
+asset_load_ovr_flood:
+        lda #<ovr_flood_name
+        sta asset_name_ptr
+        lda #>ovr_flood_name
+        sta asset_name_ptr+1
+        lda #ovr_flood_name_end - ovr_flood_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_FLOOD_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_FLOOD_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_FLOOD_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_FLOOD_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
 ;---------------------------------------------------------------------------------------
 ; asset_load_to_attic
 ;
@@ -213,6 +243,10 @@ ovr_file_name:
         .text "ovr-file"
 ovr_file_name_end:
 
+ovr_flood_name:
+        .text "ovr-flood"
+ovr_flood_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -224,3 +258,4 @@ asset_uifont_ready:     .byte 0
 asset_ovr_about_ready:  .byte 0
 asset_ovr_filltype_ready: .byte 0
 asset_ovr_file_ready:   .byte 0
+asset_ovr_flood_ready:  .byte 0

@@ -1,7 +1,7 @@
 # deluxepaint65
 
 DeluxePaint 65 is a paint program for the MEGA65, modeled after Electronic Arts'
-**Deluxe Paint IV**. It reuses the FCM/NCM graphics routines from `m65-fcm` and
+**Deluxe Paint IV**. It reuses the FCM graphics routines from `m65-fcm` and
 selected tooling/helpers from `mega-simcity` to provide a drawing surface,
 shape/brush tools, palette handling, and a DeluxePaint-style UI.
 
@@ -25,9 +25,9 @@ shape/brush tools, palette handling, and a DeluxePaint-style UI.
   at `$12000`. A hardware sprite (sprite 0) is the mouse pointer.
 - The **boot asset loader** loads PRG assets from disk into a `$50000` staging
   buffer, skips the PRG header, then DMAs the body into reserved Attic slots.
-  `uifont`, `ovr-about`, and `ovr-fill` are boot assets; the resident UI text
-  renderer reads glyph rows from `$8000000`, while requester overlays are staged
-  in `$8040000` 4KB slots.
+  `uifont`, `ovr-about`, `ovr-fill`, `ovr-file`, and `ovr-flood` are boot
+  assets; the resident UI text renderer reads glyph rows from `$8000000`,
+  while overlays are staged in `$8040000` 4KB slots.
 
 ## Repository layout
 - `src/main.asm` ??? DeluxePaint 65 entry point (resident).
@@ -47,7 +47,8 @@ build.bat
 
 This assembles `src\assets\uifont.asm`, `src\main.asm`, and the requester
 overlays, then produces `target\deluxepaint65.d81` (the PRGs inside the image
-are `deluxepaint65`, `uifont`, `ovr-about`, and `ovr-fill`).
+are `deluxepaint65`, `uifont`, `ovr-about`, `ovr-fill`, `ovr-file`, and
+`ovr-flood`).
 
 2. Run in the MEGA65 emulator:
 

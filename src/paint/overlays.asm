@@ -81,3 +81,30 @@ ovr_file_invoke:
         jmp OVR_WINDOW_ADDR
 _ofi_done:
         rts
+
+;---------------------------------------------------------------------------------------
+; ovr_floodfill_invoke - run the flood fill worker overlay if the asset loaded.
+; Resident tools set flood_* parameters before calling.
+;---------------------------------------------------------------------------------------
+ovr_floodfill_invoke:
+        lda asset_ovr_flood_ready
+        beq _offi_missing
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_FLOOD_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_FLOOD_ADDR
+        .byte ATTIC_OVR_FLOOD_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_offi_missing:
+        sec
+        rts
