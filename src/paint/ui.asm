@@ -1019,6 +1019,117 @@ ui_clear_canvas:
         sec
         jmp draw_rect
 
+;---------------------------------------------------------------------------------------
+; ui_colorpick_enter / ui_colorpick_update
+; Click the colour indicator to arm the DPaint eyedropper. The next left/right click
+; samples the visible screen pixel into foreground/background respectively.
+;---------------------------------------------------------------------------------------
+ui_colorpick_enter:
+        jsr tool_cancel_edit
+        lda #1
+        sta color_pick_active
+        rts
+
+; Carry set if the picker is active and normal input should be skipped this frame.
+ui_colorpick_update:
+        lda color_pick_active
+        bne _ucpu_active
+        lda KEY_ASCII
+        cmp #$2C                ; comma = DPaint eyedropper shortcut
+        beq _ucpu_comma
+        clc
+        rts
+_ucpu_comma:
+        lda cur_tool
+        cmp #TOOL_TEXT
+        bne _ucpu_comma_open
+        lda tx_active
+        beq _ucpu_comma_open
+        clc
+        rts
+_ucpu_comma_open:
+        lda #0
+        sta KEY_ASCII
+        jsr ui_colorpick_enter
+        sec
+        rts
+_ucpu_active:
+        lda KEY_ASCII
+        cmp #$1B                ; ESC cancels the eyedropper
+        bne _ucpu_mouse
+        lda #0
+        sta KEY_ASCII
+        sta color_pick_active
+        sec
+        rts
+_ucpu_mouse:
+        lda mouse_left_click
+        beq _ucpu_right
+        jsr ui_colorpick_sample
+        sta cur_fg
+        bra _ucpu_done
+_ucpu_right:
+        lda mouse_right_click
+        beq _ucpu_still
+        jsr ui_colorpick_sample
+        sta cur_bg
+_ucpu_done:
+        lda #0
+        sta color_pick_active
+        jsr ui_colorind
+        sec
+        rts
+_ucpu_still:
+        sec
+        rts
+
+ui_colorpick_sample:
+        lda mag_suppress
+        sta ucp_saved_mag_suppress
+        lda #1
+        sta mag_suppress
+        lda mouse_x
+        sta plot_x
+        lda mouse_x+1
+        sta plot_x+1
+        lda mouse_y
+        sta plot_y
+        jsr canvas_get_pixel
+        pha
+        lda ucp_saved_mag_suppress
+        sta mag_suppress
+        pla
+        rts
+
+; Carry set if the mouse is over the overlapping FG/BG colour indicator.
+ui_colorind_hit:
+        lda mouse_x+1
+        cmp #>COLIND_FG_X
+        bcc _ucih_no
+        bne _ucih_chk_end
+        lda mouse_x
+        cmp #<COLIND_FG_X
+        bcc _ucih_no
+_ucih_chk_end:
+        lda mouse_x+1
+        cmp #>(COLIND_BG_X + COLIND_RW)
+        bcc _ucih_y
+        bne _ucih_no
+        lda mouse_x
+        cmp #<(COLIND_BG_X + COLIND_RW)
+        bcs _ucih_no
+_ucih_y:
+        lda mouse_y
+        cmp #COLIND_FG_Y
+        bcc _ucih_no
+        cmp #(COLIND_BG_Y + COLIND_RH)
+        bcs _ucih_no
+        sec
+        rts
+_ucih_no:
+        clc
+        rts
+
 ;=======================================================================================
 ; ui_handle_click - route a click in the toolbar (x >= TOOLBOX_X)
 ;=======================================================================================
@@ -1145,6 +1256,10 @@ _uhc_undo:
         jmp undo_perform
 
 _uhc_pal:
+        jsr ui_colorind_hit
+        bcc _uhc_pal_swatches
+        jmp ui_colorpick_enter
+_uhc_pal_swatches:
         ; --- palette ---
         lda mouse_y
         cmp #PAL_Y
@@ -1324,15 +1439,15 @@ _uhbc_done:
 
 ;=======================================================================================
 ; ui_handle_rclick - right-click in the toolbar:
-; Outline tools cycle spacing presets. Fill and filled-shape tools open Fill Type.
-; Airbrush cycles nozzle presets; Zoom shrinks scale.
+; Palette swatches set BG colour. Outline tools cycle spacing presets. Fill and
+; filled-shape tools open Fill Type. Airbrush cycles nozzle presets; Zoom shrinks scale.
 ;=======================================================================================
 ui_handle_rclick:
         lda mouse_y
         cmp #TOOL_ROW0_Y
         bcc _uhr_done
         cmp #TOOLS_BOTTOM
-        bcs _uhr_done
+        bcs _uhr_pal
         sec
         sbc #TOOL_ROW0_Y
         ldx #0
@@ -1438,6 +1553,49 @@ _uhr_restore_brush:
 _uhr_done:
         rts
 
+_uhr_pal:
+        jsr ui_colorind_hit
+        bcc _uhr_pal_swatches
+        jmp ui_colorpick_enter
+_uhr_pal_swatches:
+        lda mouse_y
+        cmp #PAL_Y
+        bcc _uhr_done
+        cmp #(PAL_Y + PAL_ROWS * PAL_SW_H)
+        bcs _uhr_done
+        sec
+        sbc #PAL_Y
+        ldx #0
+_uhr_pdiv:
+        cmp #PAL_SW_H
+        bcc _uhr_pdone
+        sec
+        sbc #PAL_SW_H
+        inx
+        bra _uhr_pdiv
+_uhr_pdone:
+        txa
+        asl
+        sta uhc_tmp
+        lda mouse_x+1
+        cmp #>(PAL_X + PAL_SW_W)
+        bcc _uhr_pcol0
+        bne _uhr_pcol1
+        lda mouse_x
+        cmp #<(PAL_X + PAL_SW_W)
+        bcc _uhr_pcol0
+_uhr_pcol1:
+        inc uhc_tmp
+_uhr_pcol0:
+        lda uhc_tmp
+        cmp #PAL_COUNT
+        bcs _uhr_done
+        jsr tool_cancel_edit
+        lda uhc_tmp
+        sta cur_bg
+        jsr ui_colorind
+        rts
+
 ;---------------------------------------------------------------------------------------
 ; Strings + icon data + scratch
 ;---------------------------------------------------------------------------------------
@@ -1484,23 +1642,23 @@ brush_bit_mask:
 ; --- 10x8 pictograph icons (2 bytes/row; left byte bit7 = col0), per tool 0..13 ---
 icon_data:
         ; DF dotted freehand
-        .byte $08, $00, $02, $00, $00, $00, $00, $80
-        .byte $00, $00, $00, $40, $00, $00, $00, $00
+        .byte $00, $00, $60, $00, $06, $00, $00, $00
+        .byte $01, $80, $00, $00, $01, $80, $00, $00
         ; CF continuous freehand
-        .byte $7E, $40, $41, $80, $03, $00, $1E, $00
-        .byte $30, $80, $60, $80, $7F, $00, $80, $00
+        .byte $1C, $80, $23, $00, $42, $00, $04, $00
+        .byte $08, $40, $18, $80, $4F, $00, $80, $00
         ; LN straight line
         .byte $00, $80, $01, $00, $02, $00, $04, $00
         .byte $08, $00, $10, $00, $20, $00, $40, $00
         ; CV curve
-        .byte $1E, $00, $21, $00, $40, $80, $80, $40
-        .byte $00, $00, $00, $00, $00, $00, $00, $00
+        .byte $00, $00, $78, $00, $06, $00, $01, $00
+        .byte $00, $80, $00, $80, $00, $80, $00, $00
         ; FL fill bucket
-        .byte $0C, $00, $12, $00, $3F, $00, $21, $00
-        .byte $21, $00, $1E, $00, $08, $00, $08, $00
+        .byte $0C, $00, $12, $00, $21, $00, $42, $00
+        .byte $24, $00, $18, $00, $10, $00, $F0, $00
         ; AB airbrush
-        .byte $40, $00, $E0, $00, $50, $00, $0A, $00
-        .byte $15, $00, $0A, $00, $04, $00, $00, $00
+        .byte $00, $00, $05, $00, $08, $00, $12, $80
+        .byte $E8, $00, $12, $80, $08, $00, $05, $00
         ; RC rectangle
         .byte $00, $40, $7F, $80, $43, $80, $47, $80
         .byte $4F, $80, $5F, $80, $7F, $80, $80, $00
@@ -1510,12 +1668,12 @@ icon_data:
         ; EL ellipse
         .byte $00, $40, $3F, $00, $43, $80, $87, $C0
         .byte $8F, $C0, $5F, $80, $3F, $00, $80, $00
-        ; PG polygon diamond
-        .byte $08, $40, $12, $80, $23, $80, $47, $C0
-        .byte $27, $80, $1F, $80, $1C, $00, $80, $00
-        ; BR brush
-        .byte $01, $80, $03, $00, $06, $00, $0C, $00
-        .byte $1C, $00, $3E, $00, $3E, $00, $1C, $00
+        ; PG polygon - user-tuned 10x8 table
+        .byte $0C, $40, $12, $80, $23, $00, $47, $80
+        .byte $2F, $00, $3E, $00, $4C, $00, $00, $00
+        ; BR brush selector - four pickup-box corners
+        .byte $00, $00, $73, $80, $40, $80, $40, $80
+        .byte $00, $00, $40, $80, $40, $80, $73, $80
         ; TX text uses the loaded UI font at draw time; table slot is blank.
         .byte $00, $00, $00, $00, $00, $00, $00, $00
         .byte $00, $00, $00, $00, $00, $00, $00, $00
@@ -1523,14 +1681,14 @@ icon_data:
         .byte $7F, $C0, $44, $40, $44, $40, $7F, $C0
         .byte $44, $40, $44, $40, $7F, $C0, $00, $00
         ; SY symmetry
-        .byte $08, $00, $1C, $00, $3E, $00, $7F, $00
-        .byte $7F, $00, $3E, $00, $1C, $00, $08, $00
+        .byte $00, $00, $0A, $00, $04, $00, $2E, $80
+        .byte $1B, $00, $2E, $80, $04, $00, $0A, $00
         ; MG magnify
         .byte $3C, $00, $42, $00, $42, $00, $42, $00
         .byte $3C, $00, $0C, $00, $06, $00, $03, $00
         ; ZM zoom
-        .byte $3C, $00, $42, $00, $99, $00, $99, $00
-        .byte $FF, $00, $99, $00, $42, $00, $3C, $00
+        .byte $7F, $80, $40, $80, $5E, $80, $52, $80
+        .byte $52, $80, $5E, $80, $40, $80, $7F, $80
 
 ; --- 10x8 action icons (2 bytes/row; 0=UNDO, 1=CLR) ---
 action_icon_data:
@@ -1591,3 +1749,4 @@ bm_bits:   .byte 0
 ubc_x:     .byte 0
 ubc_y:     .byte 0
 ubc_id:    .byte 0
+ucp_saved_mag_suppress: .byte 0

@@ -73,6 +73,7 @@ pointer_sprite_init:
 ; pointer_position - sprite 0 = mouse pixel + screen offset
 ;---------------------------------------------------------------------------------------
 pointer_position:
+        jsr pointer_update_shape
         clc
         lda mouse_x
         adc #SPRITE_SCREEN_X
@@ -95,6 +96,24 @@ _pp_y:
         lda mouse_y
         adc #SPRITE_SCREEN_Y
         sta SPRITE0_Y
+        rts
+
+;---------------------------------------------------------------------------------------
+; pointer_update_shape - arrow normally, eyedropper while screen-colour picking.
+;---------------------------------------------------------------------------------------
+pointer_update_shape:
+        lda color_pick_active
+        beq _pus_arrow
+        lda #<(pointer_eyedropper_shape / 64)
+        sta paint_sprite_ptrs
+        lda #>(pointer_eyedropper_shape / 64)
+        sta paint_sprite_ptrs+1
+        rts
+_pus_arrow:
+        lda #<(pointer_shape / 64)
+        sta paint_sprite_ptrs
+        lda #>(pointer_shape / 64)
+        sta paint_sprite_ptrs+1
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -132,3 +151,29 @@ pointer_shape:
         .byte %00000000,%00000000,%00000000
         .byte %00000000,%00000000,%00000000
         .byte 0                 ; pad to 64 bytes
+
+        .align 64
+pointer_eyedropper_shape:
+        ; Eyedropper cursor with the sampling point at the top-left hotspot.
+        .byte %11000000,%00000000,%00000000
+        .byte %11100000,%00000000,%00000000
+        .byte %01110000,%00000000,%00000000
+        .byte %00111000,%00000000,%00000000
+        .byte %00011100,%00000000,%00000000
+        .byte %00001110,%00000000,%00000000
+        .byte %00000111,%00000000,%00000000
+        .byte %00000011,%10000000,%00000000
+        .byte %00000001,%11000000,%00000000
+        .byte %00000000,%11100000,%00000000
+        .byte %00000000,%01110000,%00000000
+        .byte %00000000,%00111000,%00000000
+        .byte %00000000,%00011100,%00000000
+        .byte %00000000,%00011110,%00000000
+        .byte %00000000,%00111111,%00000000
+        .byte %00000000,%01111111,%10000000
+        .byte %00000000,%01110011,%10000000
+        .byte %00000000,%01110011,%10000000
+        .byte %00000000,%00111111,%00000000
+        .byte %00000000,%00011110,%00000000
+        .byte %00000000,%00001100,%00000000
+        .byte 0

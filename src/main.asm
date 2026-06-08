@@ -224,6 +224,9 @@ _ml_run:
 
         jsr wait_raster                 ; now enter vblank, then mutate the page
 
+        jsr ui_colorpick_update         ; eyedropper from the FG/BG colour indicator
+        bcs main_loop
+
         jsr menu_shortcut_update        ; DPaint shortcuts: About/Quit, etc.
         jsr menu_bar_update             ; brand name <-> menu titles on hover
 

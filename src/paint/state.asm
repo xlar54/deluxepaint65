@@ -105,6 +105,7 @@ paint_state_init:
         sta file_load_status
         sta flip_req_result
         sta flip_axis
+        sta color_pick_active
         lda #8                  ; MEGA65/C64 default device
         sta file_req_drive
         lda #0                  ; default DPaint brush: single pixel
@@ -166,6 +167,7 @@ quit_req_result: .byte 0        ; 0=cancel/no-op, 1=save then quit, 2=quit now
 quit_requested:  .byte 0        ; top-level main loop exits to BASIC when set
 flip_req_result: .byte 0        ; 0=cancel/no-op, 1=picture flipped
 flip_axis:       .byte 0        ; FLIP_AXIS_* chosen by Picture>Flip
+color_pick_active: .byte 0      ; 1 = eyedropper armed from the colour indicator
 file_name_len:   .byte 8        ; base filename only; .pic/.pal are appended on save
 file_name_buf:   .text "untitled", 0
                  .fill FILE_NAME_MAX + 1 - 9, 0
