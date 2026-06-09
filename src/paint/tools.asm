@@ -713,6 +713,10 @@ th_shape:
         bne _ths_notpoly
         jmp th_polygon
 _ths_notpoly:
+        cmp #TOOL_ELLIPSE
+        bne _ths_generic
+        jmp th_ellipse
+_ths_generic:
         lda tool_drag_active
         bne _ths_active
         ; idle: look for a press that started on the canvas
@@ -746,7 +750,101 @@ _ths_active:
 _ths_preview:
         jmp tool_shape_preview
 
-;--- polygon: click corners; click near origin closes; space closes filled polygons ---
+;--- ellipse: DPaint-style size phase, active resize phase, then rotation commit ---
+th_ellipse:
+        lda ell_state
+        beq _te_idle
+        cmp #1
+        beq _te_sizing
+        cmp #2
+        beq _te_active
+        jmp _te_rotating
+
+_te_idle:
+        lda mouse_left_click
+        beq _te_chkr
+        jsr tool_in_canvas
+        bcc _te_done
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        lda cur_fg
+        sta draw_color
+        jmp tool_ellipse_begin
+_te_chkr:
+        lda mouse_right_click
+        beq _te_done
+        jsr tool_in_canvas
+        bcc _te_done
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+        lda cur_bg
+        sta draw_color
+        jmp tool_ellipse_begin
+_te_done:
+        rts
+
+_te_sizing:
+        lda mouse_buttons
+        and tool_btn
+        bne _te_size_preview
+        lda #2
+        sta ell_state
+        jsr tool_ellipse_latch_radii
+        jmp tool_shape_preview
+_te_size_preview:
+        jmp tool_shape_preview
+
+_te_active:
+        lda mouse_left_click
+        beq _te_active_chkr
+        jsr tool_in_canvas
+        bcc _te_active_preview
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        bra _te_begin_rotate
+_te_active_chkr:
+        lda mouse_right_click
+        beq _te_active_preview
+        jsr tool_in_canvas
+        bcc _te_active_preview
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+_te_begin_rotate:
+        jsr tool_ellipse_latch_radii
+        lda #3
+        sta ell_state
+        jsr tool_ellipse_update_angle
+        lda ell_angle
+        sta ell_start_angle
+        lda #0
+        sta ell_angle
+        jmp tool_shape_preview
+_te_active_preview:
+        jmp tool_shape_preview
+
+_te_rotating:
+        lda mouse_buttons
+        and tool_btn
+        beq _te_commit
+        jsr tool_ellipse_update_rotation
+        jmp tool_shape_preview
+_te_commit:
+        jsr tool_ellipse_update_rotation
+        jsr tool_shape_commit
+        jsr tool_ellipse_show_angle
+        lda #0
+        sta ell_state
+        rts
+
+tool_ellipse_begin:
+        jsr tool_shape_begin
+        lda #1
+        sta ell_state
+        lda #0
+        sta ell_angle
+        rts
+
+;--- polygon: click corners; click near origin or Space closes back to origin ---
 th_polygon:
         lda tool_drag_active
         bne _tpg_active
@@ -785,13 +883,18 @@ _tpg_clean:
         beq _tpg_mouse
         cmp #$1B                ; ESC cancels the in-progress polygon
         beq _tpg_cancel_key
-        cmp #$20                ; SPACE completes filled polygons
+        cmp #$20                ; SPACE completes the polygon back to origin
+        beq _tpg_space_key
+        cmp #$A0                ; tolerate PETSCII shifted/nonbreaking space too
         bne _tpg_mouse
-        ldx #TOOL_POLYGON
-        lda shape_fill,x
-        beq _tpg_mouse
+_tpg_space_key:
         lda #0
         sta KEY_ASCII
+        lda pg_filled_mode
+        beq _tpg_space_count
+        lda cur_fg              ; filled polygon completes with FG fill
+        sta draw_color
+_tpg_space_count:
         lda pg_count
         cmp #3
         bcc _tpg_draw
@@ -861,7 +964,7 @@ _thb_active:
 _thb_preview:
         jmp tool_brushsel_preview
 _thb_done:
-        rts
+        jmp tool_brushsel_idle
 
 ;--- curve: 3 clicks (p0, p1, then move-to-bend + click commits); preview between ---
 th_curve:
@@ -2386,6 +2489,9 @@ _tsc_draw:
 tool_polygon_begin:
         jsr undo_capture
         jsr tool_clamp_cursor
+        ldx #TOOL_POLYGON
+        lda shape_fill,x
+        sta pg_filled_mode
 
         lda cur_cx
         sta anchor_x
@@ -2438,6 +2544,7 @@ tool_polygon_cancel:
         sta tool_drag_active
         sta tool_has_prev
         sta pg_count
+        sta pg_filled_mode
         jmp tool_clip_off
 
 tool_polygon_commit:
@@ -2452,8 +2559,7 @@ tool_polygon_commit:
         lda #0
         sta poly_grad
 
-        ldx #TOOL_POLYGON
-        lda shape_fill,x
+        lda pg_filled_mode
         bne _tpc_filled
 
         jsr tool_brush_outline_on
@@ -2473,6 +2579,7 @@ _tpc_done:
         sta tool_drag_active
         sta tool_has_prev
         sta pg_count
+        sta pg_filled_mode
         jmp tool_clip_off
 
 tool_polygon_draw_preview:
@@ -2597,6 +2704,12 @@ _tpcc_cursor:
 ; right drag lifts it by clearing the source rectangle to the current background colour.
 ;---------------------------------------------------------------------------------------
 tool_brushsel_begin:
+        lda tool_has_prev       ; remove the full-screen crosshair before anchoring
+        beq _tbb_clean
+        jsr tool_restore_prev
+        lda #0
+        sta tool_has_prev
+_tbb_clean:
         lda #1
         sta tool_drag_active
         jsr tool_clamp_cursor
@@ -2607,6 +2720,34 @@ tool_brushsel_begin:
         lda cur_cy
         sta anchor_y
         jmp tool_snapshot_page
+
+tool_brushsel_idle:
+        jsr tool_in_canvas
+        bcs _tbsi_in
+        lda tool_has_prev
+        beq _tbsi_done
+        jsr tool_restore_prev
+        lda #0
+        sta tool_has_prev
+_tbsi_done:
+        rts
+
+_tbsi_in:
+        jsr tool_clip_canvas
+        lda tool_has_prev
+        bne _tbsi_restore
+        jsr tool_snapshot_page
+        bra _tbsi_draw
+_tbsi_restore:
+        jsr tool_restore_prev
+_tbsi_draw:
+        jsr tool_clamp_cursor
+        jsr tool_brushsel_crosshair_cells
+        jsr tool_brushsel_draw_crosshair
+        jsr tool_save_cur_cells
+        lda #1
+        sta tool_has_prev
+        jmp tool_clip_off
 
 tool_brushsel_preview:
         jsr tool_clip_canvas
@@ -2667,6 +2808,49 @@ tool_brushsel_draw_outline:
         sta rect_grad
         clc
         jmp draw_rect
+
+tool_brushsel_crosshair_cells:
+        lda #0
+        sta bx0
+        sta bx0+1
+        lda #<CANVAS_X1
+        sta bx1
+        lda #>CANVAS_X1
+        sta bx1+1
+        lda #CANVAS_Y0
+        sta by0
+        lda #CANVAS_Y1
+        sta by1
+        jmp tool_bbox_to_cells
+
+tool_brushsel_draw_crosshair:
+        lda #1
+        sta line_col
+
+        lda #0
+        sta line_x0
+        sta line_x0+1
+        lda cur_cy
+        sta line_y0
+        lda #<CANVAS_X1
+        sta line_x1
+        lda #>CANVAS_X1
+        sta line_x1+1
+        lda cur_cy
+        sta line_y1
+        jsr draw_line
+
+        lda cur_cx
+        sta line_x0
+        sta line_x1
+        lda cur_cx+1
+        sta line_x0+1
+        sta line_x1+1
+        lda #CANVAS_Y0
+        sta line_y0
+        lda #CANVAS_Y1
+        sta line_y1
+        jmp draw_line
 
 tool_brushsel_capture:
         jsr tool_brushsel_bounds
@@ -3097,6 +3281,28 @@ _pb_c_rset:
         sta pb_ry
         bra _pb_centerbox
 _pb_elip:
+        lda ell_state
+        cmp #3
+        bne _pb_elip_size
+        lda ell_rx
+        sta pb_tmp
+        lda screen_mode
+        cmp #80
+        bne _pb_elip_cmpmax
+        asl pb_tmp
+        bcc _pb_elip_cmpmax
+        lda #255
+        sta pb_tmp
+_pb_elip_cmpmax:
+        lda pb_tmp
+        cmp ell_ry
+        bcs _pb_elip_max
+        lda ell_ry
+_pb_elip_max:
+        sta pb_rx
+        sta pb_ry
+        bra _pb_centerbox
+_pb_elip_size:
         jsr tool_calc_dxdy
         lda tool_adx+1
         beq _pb_e_rx
@@ -3484,6 +3690,9 @@ _tdc_filled:
         jmp tool_fill_type_off
 
 _tds_ellipse:
+        lda ell_state
+        cmp #3
+        beq _tde_fixed
         jsr tool_calc_dxdy
         lda tool_adx+1
         beq _tde_rx
@@ -3495,6 +3704,17 @@ _tde_rxset:
         sta elip_rx
         lda tool_ady
         sta elip_ry
+        lda #0
+        sta elip_angle
+        bra _tde_common
+_tde_fixed:
+        lda ell_rx
+        sta elip_rx
+        lda ell_ry
+        sta elip_ry
+        lda ell_angle
+        sta elip_angle
+_tde_common:
         lda anchor_x
         sta elip_cx
         lda anchor_x+1
@@ -3509,13 +3729,20 @@ _tde_rxset:
         bcs _tde_filled
         jsr tool_brush_outline_on
         clc
-        jsr draw_ellipse
+        jsr _tde_draw_current
         jmp tool_brush_outline_off
 _tde_filled:
         jsr tool_fill_type_on
         sec
-        jsr draw_ellipse
+        jsr _tde_draw_current
         jmp tool_fill_type_off
+
+_tde_draw_current:
+        lda elip_angle
+        beq _ted_axis
+        jmp draw_ellipse_rotated
+_ted_axis:
+        jmp draw_ellipse
 
 _tds_polygon:
         ; regular polygon: centre = anchor, radius = max(|dx|,|dy|) clamped 255
@@ -3737,6 +3964,270 @@ _tcd_dypos:
         rts
 
 ;---------------------------------------------------------------------------------------
+; Ellipse special mode helpers.
+;---------------------------------------------------------------------------------------
+tool_ellipse_latch_radii:
+        jsr tool_clamp_cursor
+        jsr tool_calc_dxdy
+        lda tool_adx+1
+        beq _telr_rxlo
+        lda #255
+        bra _telr_rxset
+_telr_rxlo:
+        lda tool_adx
+_telr_rxset:
+        sta ell_rx
+        lda tool_ady
+        sta ell_ry
+        rts
+
+tool_ellipse_update_angle:
+        jsr tool_clamp_cursor
+
+        sec
+        lda cur_cx
+        sbc anchor_x
+        sta ell_dx
+        lda cur_cx+1
+        sbc anchor_x+1
+        sta ell_dx+1
+        bpl _teua_dxpos
+        lda #$FF
+        sta ell_xneg
+        sec
+        lda #0
+        sbc ell_dx
+        sta ell_dx
+        lda #0
+        sbc ell_dx+1
+        sta ell_dx+1
+        bra _teua_dxabs
+_teua_dxpos:
+        lda #0
+        sta ell_xneg
+_teua_dxabs:
+        lda ell_dx+1
+        beq _teua_dxbyte
+        lda #255
+        bra _teua_dxstore
+_teua_dxbyte:
+        lda ell_dx
+_teua_dxstore:
+        sta ell_absx
+
+        sec
+        lda cur_cy
+        sbc anchor_y
+        bcc _teua_dyneg
+        sta ell_absy
+        lda #0
+        sta ell_yneg
+        bra _teua_have_abs
+_teua_dyneg:
+        eor #$FF
+        clc
+        adc #1
+        sta ell_absy
+        lda #$FF
+        sta ell_yneg
+
+_teua_have_abs:
+        lda ell_absx
+        ora ell_absy
+        bne _teua_nonzero
+        lda #0
+        sta ell_angle
+        rts
+
+_teua_nonzero:
+        lda ell_absx
+        cmp ell_absy
+        bcc _teua_ymajor
+
+        lda ell_absy
+        sta ell_minor
+        lda ell_absx
+        sta ell_major
+        jsr tool_angle_ratio64
+
+        lda ell_xneg
+        bne _teua_xmaj_xneg
+        lda ell_yneg
+        bne _teua_xmaj_up
+        lda ell_q
+        bra _teua_store
+_teua_xmaj_up:
+        lda #0
+        sec
+        sbc ell_q
+        bra _teua_store
+_teua_xmaj_xneg:
+        lda ell_yneg
+        bne _teua_xmaj_leftup
+        lda #128
+        sec
+        sbc ell_q
+        bra _teua_store
+_teua_xmaj_leftup:
+        lda #128
+        clc
+        adc ell_q
+        bra _teua_store
+
+_teua_ymajor:
+        lda ell_absx
+        sta ell_minor
+        lda ell_absy
+        sta ell_major
+        jsr tool_angle_ratio64
+
+        lda ell_xneg
+        bne _teua_ymaj_xneg
+        lda ell_yneg
+        bne _teua_ymaj_up
+        lda #64
+        sec
+        sbc ell_q
+        bra _teua_store
+_teua_ymaj_up:
+        lda #192
+        clc
+        adc ell_q
+        bra _teua_store
+_teua_ymaj_xneg:
+        lda ell_yneg
+        bne _teua_ymaj_leftup
+        lda #64
+        clc
+        adc ell_q
+        bra _teua_store
+_teua_ymaj_leftup:
+        lda #192
+        sec
+        sbc ell_q
+
+_teua_store:
+        sta ell_angle
+        rts
+
+tool_ellipse_update_rotation:
+        jsr tool_ellipse_update_angle
+        sec
+        lda ell_angle
+        sbc ell_start_angle
+        sta ell_angle
+        rts
+
+tool_angle_ratio64:
+        lda ell_major
+        bne _tar_go
+        lda #0
+        sta ell_q
+        rts
+_tar_go:
+        lda ell_minor
+        sta ell_num
+        lda #0
+        sta ell_num+1
+        ldx #6
+_tar_sh:
+        asl ell_num
+        rol ell_num+1
+        dex
+        bne _tar_sh
+
+        lda ell_num
+        sta MULTINA
+        lda ell_num+1
+        sta MULTINA+1
+        lda #0
+        sta MULTINA+2
+        sta MULTINA+3
+        lda ell_major
+        sta MULTINB
+        lda #0
+        sta MULTINB+1
+        sta MULTINB+2
+        sta MULTINB+3
+_tar_wait:
+        bit DIVBUSY
+        bmi _tar_wait
+        lda DIVOUT+4
+        cmp #65
+        bcc _tar_store
+        lda #64
+_tar_store:
+        sta ell_q
+        rts
+
+tool_ellipse_show_angle:
+        lda ell_angle
+        sta MULTINA
+        lda #0
+        sta MULTINA+1
+        sta MULTINA+2
+        sta MULTINA+3
+        lda #<360
+        sta MULTINB
+        lda #>360
+        sta MULTINB+1
+        lda #0
+        sta MULTINB+2
+        sta MULTINB+3
+        lda MULTOUT+1
+        sta ell_deg
+        lda MULTOUT+2
+        sta ell_deg+1
+
+        lda #$30
+        sta s_ellipse_angle+6
+        sta s_ellipse_angle+7
+
+_tesa_hund:
+        lda ell_deg+1
+        bne _tesa_sub100
+        lda ell_deg
+        cmp #100
+        bcc _tesa_tens
+_tesa_sub100:
+        sec
+        lda ell_deg
+        sbc #100
+        sta ell_deg
+        lda ell_deg+1
+        sbc #0
+        sta ell_deg+1
+        inc s_ellipse_angle+6
+        bra _tesa_hund
+
+_tesa_tens:
+        lda ell_deg+1
+        bne _tesa_sub10
+        lda ell_deg
+        cmp #10
+        bcc _tesa_ones
+_tesa_sub10:
+        sec
+        lda ell_deg
+        sbc #10
+        sta ell_deg
+        lda ell_deg+1
+        sbc #0
+        sta ell_deg+1
+        inc s_ellipse_angle+7
+        bra _tesa_tens
+
+_tesa_ones:
+        lda ell_deg
+        clc
+        adc #$30
+        sta s_ellipse_angle+8
+        lda #<s_ellipse_angle
+        ldx #>s_ellipse_angle
+        jsr menu_set_title_status
+        rts
+
+;---------------------------------------------------------------------------------------
 ; tool_clip_canvas / tool_clip_off - bound plot_pixel to the canvas (16-bit right edge)
 ;---------------------------------------------------------------------------------------
 tool_clip_canvas:
@@ -3776,9 +4267,11 @@ tool_clear_edit_state:
         sta tool_brush_outline
         sta cv_state
         sta pg_count
+        sta pg_filled_mode
         sta tx_active
         sta stroke_active
         sta air_active
+        sta ell_state
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -3796,6 +4289,22 @@ cur_cx:           .word 0
 cur_cy:           .byte 0
 tool_adx:         .word 0
 tool_ady:         .byte 0
+ell_state:        .byte 0       ; 0 idle, 1 sizing drag, 2 active resize, 3 rotate drag
+ell_rx:           .byte 0
+ell_ry:           .byte 0
+ell_angle:        .byte 0       ; 0-255, 64=90 degrees clockwise
+ell_start_angle:  .byte 0       ; absolute cursor angle captured when rotate phase starts
+ell_dx:           .word 0
+ell_absx:         .byte 0
+ell_absy:         .byte 0
+ell_xneg:         .byte 0
+ell_yneg:         .byte 0
+ell_minor:        .byte 0
+ell_major:        .byte 0
+ell_q:            .byte 0
+ell_num:          .word 0
+ell_deg:          .word 0
+s_ellipse_angle:  .text "Angle 000", 0
 
 tff_minx:         .word 0
 tff_maxx:         .word 0
@@ -3863,6 +4372,7 @@ cv_p1x:           .word 0       ; curve endpoint p1
 cv_p1y:           .byte 0
 cbb_v:            .word 0       ; curve bbox fold scratch
 pg_count:         .byte 0       ; polygon tool vertex count (1..32 while active)
+pg_filled_mode:   .byte 0       ; polygon mode latched at start: 0=outline, 1=filled
 pg_i:             .byte 0
 pg_j:             .byte 0
 
