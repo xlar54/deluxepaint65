@@ -90,6 +90,7 @@ ui_font_punct:
         .byte $00,$00,$18,$18,$00,$18,$18,$00   ; colon
         .byte $03,$06,$0C,$18,$30,$60,$C0,$00   ; slash
         .byte $00,$00,$00,$7E,$00,$00,$00,$00   ; hyphen
+        .byte $1C,$36,$36,$1C,$00,$00,$00,$00   ; degree
 ui_font_asset_end:
 
         .cerror ui_font_asset_end - ui_font_asset_start != UI_FONT_ASSET_SIZE, "uifont asset size does not match layout"

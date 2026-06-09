@@ -113,6 +113,56 @@ _ofli_done:
         rts
 
 ;---------------------------------------------------------------------------------------
+; ovr_notimpl_invoke - modal placeholder for menu commands not wired yet.
+;---------------------------------------------------------------------------------------
+ovr_notimpl_invoke:
+        lda asset_ovr_notimpl_ready
+        beq _oni_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_NOTIMPL_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_NOTIMPL_ADDR
+        .byte ATTIC_OVR_NOTIMPL_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_oni_done:
+        rts
+
+;---------------------------------------------------------------------------------------
+; ovr_spacing_invoke - open the Spacing requester if the asset loaded.
+;---------------------------------------------------------------------------------------
+ovr_spacing_invoke:
+        lda asset_ovr_spacing_ready
+        beq _osi_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_SPACING_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_SPACING_ADDR
+        .byte ATTIC_OVR_SPACING_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_osi_done:
+        rts
+
+;---------------------------------------------------------------------------------------
 ; ovr_file_invoke - open the Load/Save requester overlay if the asset loaded.
 ; file_req_mode selects the title/action text before calling.
 ; This overlay is 8KB and owns $A000-$BFFF while it runs.

@@ -74,6 +74,19 @@ pointer_sprite_init:
 ;---------------------------------------------------------------------------------------
 pointer_position:
         jsr pointer_update_shape
+        jsr pointer_use_tool_cursor
+        bcc _pp_use_mouse
+        jsr tool_clamp_cursor
+        clc
+        lda cur_cx
+        adc #SPRITE_SCREEN_X
+        sta SPRITE0_X
+        lda cur_cx+1
+        adc #0
+        sta pointer_x_hi
+        bra _pp_xhot
+
+_pp_use_mouse:
         clc
         lda mouse_x
         adc #SPRITE_SCREEN_X
@@ -81,6 +94,7 @@ pointer_position:
         lda mouse_x+1
         adc #0
         sta pointer_x_hi
+_pp_xhot:
         sec
         lda SPRITE0_X
         sbc pointer_hot_x
@@ -99,12 +113,44 @@ _pp_clr8:
         and #%11111110
         sta SPRITE_X_MSB
 _pp_y:
+        jsr pointer_use_tool_cursor
+        bcc _pp_y_mouse
+        clc
+        lda cur_cy
+        adc #SPRITE_SCREEN_Y
+        bra _pp_yhot
+
+_pp_y_mouse:
         clc
         lda mouse_y
         adc #SPRITE_SCREEN_Y
+_pp_yhot:
         sec
         sbc pointer_hot_y
         sta SPRITE0_Y
+        rts
+
+; Guide tools draw their full-canvas guide from the snapped/clamped tool cursor.
+; Position the sprite from that same cursor so the red crosshair and guide meet.
+pointer_use_tool_cursor:
+        lda color_pick_active
+        bne _putc_no
+        lda air_size_active
+        bne _putc_no
+        jsr tool_in_canvas
+        bcc _putc_no
+        lda cur_tool
+        cmp #TOOL_RECT
+        beq _putc_yes
+        cmp #TOOL_CIRCLE
+        beq _putc_yes
+        cmp #TOOL_ELLIPSE
+        beq _putc_yes
+_putc_no:
+        clc
+        rts
+_putc_yes:
+        sec
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -131,13 +177,29 @@ _pus_arrow:
         jmp pointer_set_size
 _pus_chk_air:
         lda cur_tool
+        cmp #TOOL_FILL
+        beq _pus_fill
+        cmp #TOOL_RECT
+        beq _pus_crosshair
+        cmp #TOOL_CIRCLE
+        beq _pus_crosshair
+        cmp #TOOL_ELLIPSE
+        beq _pus_crosshair
         cmp #TOOL_AIRBRUSH
         beq _pus_crosshair
         cmp #TOOL_DFREEHAND
         beq _pus_crosshair
         cmp #TOOL_CFREEHAND
         beq _pus_crosshair
+        cmp #TOOL_LINE
+        beq _pus_crosshair
+        cmp #TOOL_CURVE
+        beq _pus_crosshair
+        cmp #TOOL_POLYGON
+        beq _pus_crosshair
         bra _pus_plain_arrow
+_pus_fill:
+        jmp pointer_set_fill
 _pus_crosshair:
         jmp pointer_set_crosshair
 _pus_plain_arrow:
@@ -168,14 +230,26 @@ pointer_set_eyedropper:
         rts
 
 pointer_set_crosshair:
-        lda #5                  ; centre of the 11x11 crosshair bitmap
+        lda #6                  ; visual centre aligns with canvas guide pixels
         sta pointer_hot_x
-        lda #5
+        lda #6
         sta pointer_hot_y
         jsr pointer_crosshair_color
         lda #<(pointer_crosshair_shape / 64)
         sta paint_sprite_ptrs
         lda #>(pointer_crosshair_shape / 64)
+        sta paint_sprite_ptrs+1
+        rts
+
+pointer_set_fill:
+        lda #5                  ; fill point: the X bit in pointer_fill_shape
+        sta pointer_hot_x
+        lda #11
+        sta pointer_hot_y
+        jsr pointer_crosshair_color
+        lda #<(pointer_fill_shape / 64)
+        sta paint_sprite_ptrs
+        lda #>(pointer_fill_shape / 64)
         sta paint_sprite_ptrs+1
         rts
 
@@ -284,18 +358,44 @@ pointer_eyedropper_shape:
 
         .align 64
 pointer_crosshair_shape:
-        ; Symmetric 11x11 airbrush crosshair, hotspot at the exact centre (5,5).
+        ; Symmetric 15x15 crosshair with a clear centre point.
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %11111110,%11111110,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000001,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte 0
+
+        .align 64
+pointer_fill_shape:
+        ; Fill cursor. Hotspot is the bottom point marked by X in the source sketch.
+        .byte %00000100,%00000000,%00000000
+        .byte %00001110,%00000000,%00000000
+        .byte %00011111,%00000000,%00000000
+        .byte %00111111,%10000000,%00000000
+        .byte %00011111,%00000000,%00000000
+        .byte %00001110,%00000000,%00000000
         .byte %00000100,%00000000,%00000000
         .byte %00000100,%00000000,%00000000
+        .byte %00010101,%00000000,%00000000
+        .byte %00001110,%00000000,%00000000
         .byte %00000100,%00000000,%00000000
-        .byte %00000100,%00000000,%00000000
-        .byte %00000100,%00000000,%00000000
-        .byte %11111111,%11100000,%00000000
-        .byte %00000100,%00000000,%00000000
-        .byte %00000100,%00000000,%00000000
-        .byte %00000100,%00000000,%00000000
-        .byte %00000100,%00000000,%00000000
-        .byte %00000100,%00000000,%00000000
+        .byte %00011111,%00000000,%00000000
         .byte %00000000,%00000000,%00000000
         .byte %00000000,%00000000,%00000000
         .byte %00000000,%00000000,%00000000

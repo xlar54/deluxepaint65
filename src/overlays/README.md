@@ -31,6 +31,6 @@ Rules:
   then call `modal_restore_under`.
 
 Current overlays include `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-quit`,
-`ovr-flip`, and the non-modal `ovr-flood` worker. Planned paint overlay
+`ovr-flip`, `ovr-notimpl`, `ovr-spacing`, and the non-modal `ovr-flood` worker. Planned paint overlay
 candidates include brush modes, stencil/range tools, text options, and larger
 tool configuration panels.

@@ -34,6 +34,7 @@ CMD_SAVE        = 3
 CMD_DELETE      = 4
 CMD_QUIT        = 5
 CMD_FLIP        = 6
+CMD_NOTIMPL     = 7
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -143,74 +144,74 @@ items_picture:
         .byte <s_load, >s_load, CMD_LOAD
         .byte <s_save, >s_save, CMD_SAVE
         .byte <s_delete, >s_delete, CMD_DELETE
-        .byte <s_print, >s_print, CMD_NONE
+        .byte <s_print, >s_print, CMD_NOTIMPL
         .byte <s_flip, >s_flip, CMD_FLIP
-        .byte <s_spare, >s_spare, CMD_NONE
-        .byte <s_page_size, >s_page_size, CMD_NONE
-        .byte <s_show_page, >s_show_page, CMD_NONE
-        .byte <s_screen_fmt, >s_screen_fmt, CMD_NONE
+        .byte <s_spare, >s_spare, CMD_NOTIMPL
+        .byte <s_page_size, >s_page_size, CMD_NOTIMPL
+        .byte <s_show_page, >s_show_page, CMD_NOTIMPL
+        .byte <s_screen_fmt, >s_screen_fmt, CMD_NOTIMPL
         .byte <s_about, >s_about, CMD_ABOUT
         .byte <s_quit, >s_quit, CMD_QUIT
 items_brush:
-        .byte <s_load, >s_load, CMD_NONE
-        .byte <s_save, >s_save, CMD_NONE
-        .byte <s_restore, >s_restore, CMD_NONE
-        .byte <s_spare, >s_spare, CMD_NONE
-        .byte <s_size, >s_size, CMD_NONE
-        .byte <s_flip, >s_flip, CMD_NONE
-        .byte <s_edge, >s_edge, CMD_NONE
-        .byte <s_rotate, >s_rotate, CMD_NONE
-        .byte <s_bend, >s_bend, CMD_NONE
-        .byte <s_handle, >s_handle, CMD_NONE
+        .byte <s_load, >s_load, CMD_NOTIMPL
+        .byte <s_save, >s_save, CMD_NOTIMPL
+        .byte <s_restore, >s_restore, CMD_NOTIMPL
+        .byte <s_spare, >s_spare, CMD_NOTIMPL
+        .byte <s_size, >s_size, CMD_NOTIMPL
+        .byte <s_flip, >s_flip, CMD_NOTIMPL
+        .byte <s_edge, >s_edge, CMD_NOTIMPL
+        .byte <s_rotate, >s_rotate, CMD_NOTIMPL
+        .byte <s_bend, >s_bend, CMD_NOTIMPL
+        .byte <s_handle, >s_handle, CMD_NOTIMPL
 items_mode:
-        .byte <s_matte, >s_matte, CMD_NONE
-        .byte <s_color_mode, >s_color_mode, CMD_NONE
-        .byte <s_replc, >s_replc, CMD_NONE
-        .byte <s_smear, >s_smear, CMD_NONE
-        .byte <s_shade, >s_shade, CMD_NONE
-        .byte <s_blend, >s_blend, CMD_NONE
-        .byte <s_cycle, >s_cycle, CMD_NONE
-        .byte <s_smooth, >s_smooth, CMD_NONE
-        .byte <s_mix, >s_mix, CMD_NONE
-        .byte <s_hbrite, >s_hbrite, CMD_NONE
+        .byte <s_matte, >s_matte, CMD_NOTIMPL
+        .byte <s_color_mode, >s_color_mode, CMD_NOTIMPL
+        .byte <s_replc, >s_replc, CMD_NOTIMPL
+        .byte <s_smear, >s_smear, CMD_NOTIMPL
+        .byte <s_shade, >s_shade, CMD_NOTIMPL
+        .byte <s_blend, >s_blend, CMD_NOTIMPL
+        .byte <s_cycle, >s_cycle, CMD_NOTIMPL
+        .byte <s_smooth, >s_smooth, CMD_NOTIMPL
+        .byte <s_mix, >s_mix, CMD_NOTIMPL
+        .byte <s_hbrite, >s_hbrite, CMD_NOTIMPL
 items_anim:
-        .byte <s_animbrush, >s_animbrush, CMD_NONE
-        .byte <s_load, >s_load, CMD_NONE
-        .byte <s_save, >s_save, CMD_NONE
-        .byte <s_move, >s_move, CMD_NONE
-        .byte <s_frames, >s_frames, CMD_NONE
-        .byte <s_control, >s_control, CMD_NONE
-        .byte <s_method, >s_method, CMD_NONE
+        .byte <s_animbrush, >s_animbrush, CMD_NOTIMPL
+        .byte <s_load, >s_load, CMD_NOTIMPL
+        .byte <s_save, >s_save, CMD_NOTIMPL
+        .byte <s_move, >s_move, CMD_NOTIMPL
+        .byte <s_frames, >s_frames, CMD_NOTIMPL
+        .byte <s_control, >s_control, CMD_NOTIMPL
+        .byte <s_method, >s_method, CMD_NOTIMPL
 items_color:
-        .byte <s_ranges, >s_ranges, CMD_NONE
-        .byte <s_cycle, >s_cycle, CMD_NONE
-        .byte <s_palette, >s_palette, CMD_NONE
-        .byte <s_color_set, >s_color_set, CMD_NONE
-        .byte <s_bg_to_fg, >s_bg_to_fg, CMD_NONE
-        .byte <s_bg_swap_fg, >s_bg_swap_fg, CMD_NONE
-        .byte <s_remap, >s_remap, CMD_NONE
-        .byte <s_recompute, >s_recompute, CMD_NONE
-        .byte <s_brush_item, >s_brush_item, CMD_NONE
+        .byte <s_ranges, >s_ranges, CMD_NOTIMPL
+        .byte <s_cycle, >s_cycle, CMD_NOTIMPL
+        .byte <s_palette, >s_palette, CMD_NOTIMPL
+        .byte <s_color_set, >s_color_set, CMD_NOTIMPL
+        .byte <s_bg_to_fg, >s_bg_to_fg, CMD_NOTIMPL
+        .byte <s_bg_swap_fg, >s_bg_swap_fg, CMD_NOTIMPL
+        .byte <s_remap, >s_remap, CMD_NOTIMPL
+        .byte <s_recompute, >s_recompute, CMD_NOTIMPL
+        .byte <s_brush_item, >s_brush_item, CMD_NOTIMPL
 items_effect:
-        .byte <s_stencil, >s_stencil, CMD_NONE
-        .byte <s_lighttable, >s_lighttable, CMD_NONE
-        .byte <s_background, >s_background, CMD_NONE
-        .byte <s_antialias, >s_antialias, CMD_NONE
-        .byte <s_process, >s_process, CMD_NONE
-        .byte <s_translucency, >s_translucency, CMD_NONE
-        .byte <s_perspective, >s_perspective, CMD_NONE
+        .byte <s_stencil, >s_stencil, CMD_NOTIMPL
+        .byte <s_lighttable, >s_lighttable, CMD_NOTIMPL
+        .byte <s_background, >s_background, CMD_NOTIMPL
+        .byte <s_antialias, >s_antialias, CMD_NOTIMPL
+        .byte <s_process, >s_process, CMD_NOTIMPL
+        .byte <s_translucency, >s_translucency, CMD_NOTIMPL
+        .byte <s_perspective, >s_perspective, CMD_NOTIMPL
 items_prefs:
-        .byte <s_coords, >s_coords, CMD_NONE
-        .byte <s_fastfb, >s_fastfb, CMD_NONE
-        .byte <s_multicycle, >s_multicycle, CMD_NONE
-        .byte <s_be_square, >s_be_square, CMD_NONE
-        .byte <s_workbench, >s_workbench, CMD_NONE
-        .byte <s_exclbrush, >s_exclbrush, CMD_NONE
-        .byte <s_autotransp, >s_autotransp, CMD_NONE
-        .byte <s_no_icons, >s_no_icons, CMD_NONE
-        .byte <s_autogrid, >s_autogrid, CMD_NONE
-        .byte <s_originul, >s_originul, CMD_NONE
-        .byte <s_fastadjust, >s_fastadjust, CMD_NONE
+        .byte <s_coords, >s_coords, CMD_NOTIMPL
+        .byte <s_fastfb, >s_fastfb, CMD_NOTIMPL
+        .byte <s_multicycle, >s_multicycle, CMD_NOTIMPL
+        .byte <s_be_square, >s_be_square, CMD_NOTIMPL
+        .byte <s_workbench, >s_workbench, CMD_NOTIMPL
+        .byte <s_exclbrush, >s_exclbrush, CMD_NOTIMPL
+        .byte <s_autotransp, >s_autotransp, CMD_NOTIMPL
+        .byte <s_no_icons, >s_no_icons, CMD_NOTIMPL
+        .byte <s_autogrid, >s_autogrid, CMD_NOTIMPL
+        .byte <s_originul, >s_originul, CMD_NOTIMPL
+        .byte <s_fastadjust, >s_fastadjust, CMD_NOTIMPL
 
 ;=======================================================================================
 ; Menu bar hover behaviour:
@@ -271,6 +272,7 @@ menu_bar_show_title:
         sta modal_text_col
         jsr modal_draw_text_zp
 
+menu_bar_draw_title_status:
         lda title_mode_lo
         sta $FA
         lda title_mode_hi
@@ -689,7 +691,7 @@ _md_delete_fail:
         jmp menu_set_title_status
 _md_chk_flip:
         cmp #CMD_FLIP
-        bne _md_done
+        bne _md_chk_notimpl
         jsr ovr_flip_invoke
         lda flip_req_result
         cmp #FLIP_REQ_RESULT_OK
@@ -697,6 +699,10 @@ _md_chk_flip:
         lda #<s_picture_flipped
         ldx #>s_picture_flipped
         jmp menu_set_title_status
+_md_chk_notimpl:
+        cmp #CMD_NOTIMPL
+        bne _md_done
+        jmp ovr_notimpl_invoke
 _md_done:
         rts
 
@@ -730,6 +736,32 @@ menu_set_title_status:
         lda #0
         sta menu_bar_mode
         jmp menu_bar_show_title
+
+menu_update_title_status:
+        sta title_mode_lo
+        stx title_mode_hi
+        lda menu_bar_mode
+        beq _muts_partial
+        lda #0
+        sta menu_bar_mode
+        jmp menu_bar_show_title
+_muts_partial:
+        lda #<TITLE_MODE_X
+        sta modal_x
+        lda #>TITLE_MODE_X
+        sta modal_x+1
+        lda #0
+        sta modal_y
+        lda #<(SCREEN_W - TITLE_MODE_X)
+        sta modal_w
+        lda #>(SCREEN_W - TITLE_MODE_X)
+        sta modal_w+1
+        lda #TITLEBAR_H
+        sta modal_h
+        lda #TITLEBAR_COL
+        sta modal_col
+        jsr modal_rect
+        jmp menu_bar_draw_title_status
 
 ;=======================================================================================
 ; State

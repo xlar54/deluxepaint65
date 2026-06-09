@@ -170,6 +170,8 @@ _udg8_punct_check:
         beq _udg8_slash
         cmp #$2D
         beq _udg8_hyphen
+        cmp #$2A
+        beq _udg8_degree
         bra _udg8_draw
 _udg8_comma:
         lda #0
@@ -188,6 +190,9 @@ _udg8_slash:
         bra _udg8_set_punct
 _udg8_hyphen:
         lda #5
+        bra _udg8_set_punct
+_udg8_degree:
+        lda #6
 _udg8_set_punct:
         jsr ui_font_set_punct
 
@@ -745,6 +750,46 @@ ui_box_fill:
 ; 2 bytes/row: left = cols 0..7 (bit7=col0), right = cols 8..9 (bit7=col8). id*16 fits X.
 ;---------------------------------------------------------------------------------------
 ui_draw_icon:
+        cpx #TOOL_RECT
+        bne _udi_chk_cfreehand
+        lda cur_tool
+        cmp #TOOL_RECT
+        bne _udi_chk_cfreehand
+        ldx #TOOL_RECT
+        lda shape_fill,x
+        beq ui_draw_rect_outline_icon
+        jmp ui_draw_rect_filled_icon
+_udi_chk_cfreehand:
+        cpx #TOOL_CIRCLE
+        bne _udi_chk_cfreehand2
+        lda cur_tool
+        cmp #TOOL_CIRCLE
+        bne _udi_chk_cfreehand2
+        ldx #TOOL_CIRCLE
+        lda shape_fill,x
+        beq ui_draw_circle_outline_icon
+        jmp ui_draw_circle_filled_icon
+_udi_chk_cfreehand2:
+        cpx #TOOL_ELLIPSE
+        bne _udi_chk_cfreehand3
+        lda cur_tool
+        cmp #TOOL_ELLIPSE
+        bne _udi_chk_cfreehand3
+        ldx #TOOL_ELLIPSE
+        lda shape_fill,x
+        beq ui_draw_ellipse_outline_icon
+        jmp ui_draw_ellipse_filled_icon
+_udi_chk_cfreehand3:
+        cpx #TOOL_POLYGON
+        bne _udi_chk_cfreehand4
+        lda cur_tool
+        cmp #TOOL_POLYGON
+        bne _udi_chk_cfreehand4
+        ldx #TOOL_POLYGON
+        lda shape_fill,x
+        beq ui_draw_polygon_outline_icon
+        jmp ui_draw_polygon_filled_icon
+_udi_chk_cfreehand4:
         cpx #TOOL_CFREEHAND
         bne _udi_chk_text
         lda cfreehand_fill
@@ -876,6 +921,390 @@ _udcfi_skip:
         lda ico_row
         cmp #ICON_H
         bne _udcfi_row
+        rts
+
+ui_draw_rect_outline_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udroi_row:
+        ldx ico_idx
+        lda icon_rect_outline_data,x
+        sta ico_hi8
+        inx
+        lda icon_rect_outline_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udroi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udroi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udroi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udroi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udroi_row
+        rts
+
+ui_draw_rect_filled_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udrfi_row:
+        ldx ico_idx
+        lda icon_rect_filled_data,x
+        sta ico_hi8
+        inx
+        lda icon_rect_filled_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udrfi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udrfi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udrfi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udrfi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udrfi_row
+        rts
+
+ui_draw_circle_outline_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udcoi_row:
+        ldx ico_idx
+        lda icon_circle_outline_data,x
+        sta ico_hi8
+        inx
+        lda icon_circle_outline_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udcoi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udcoi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udcoi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udcoi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udcoi_row
+        rts
+
+ui_draw_circle_filled_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udcfi2_row:
+        ldx ico_idx
+        lda icon_circle_filled_data,x
+        sta ico_hi8
+        inx
+        lda icon_circle_filled_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udcfi2_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udcfi2_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udcfi2_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udcfi2_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udcfi2_row
+        rts
+
+ui_draw_ellipse_outline_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udeoi_row:
+        ldx ico_idx
+        lda icon_ellipse_outline_data,x
+        sta ico_hi8
+        inx
+        lda icon_ellipse_outline_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udeoi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udeoi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udeoi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udeoi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udeoi_row
+        rts
+
+ui_draw_ellipse_filled_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udefi_row:
+        ldx ico_idx
+        lda icon_ellipse_filled_data,x
+        sta ico_hi8
+        inx
+        lda icon_ellipse_filled_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udefi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udefi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udefi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udefi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udefi_row
+        rts
+
+ui_draw_polygon_outline_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udpoi_row:
+        ldx ico_idx
+        lda icon_polygon_outline_data,x
+        sta ico_hi8
+        inx
+        lda icon_polygon_outline_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udpoi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udpoi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udpoi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udpoi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udpoi_row
+        rts
+
+ui_draw_polygon_filled_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udpfi_row:
+        ldx ico_idx
+        lda icon_polygon_filled_data,x
+        sta ico_hi8
+        inx
+        lda icon_polygon_filled_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udpfi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udpfi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udpfi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udpfi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udpfi_row
         rts
 
 ; Text uses the boot-loaded UI font asset instead of a hand-coded pictograph.
@@ -1516,7 +1945,7 @@ _uhbc_done:
 
 ;=======================================================================================
 ; ui_handle_rclick - right-click in the toolbar:
-; Palette swatches set BG colour. Outline tools cycle spacing presets. Fill and
+; Palette swatches set BG colour. Outline tools open Spacing. Fill and
 ; filled-shape tools open Fill Type. Airbrush starts SIZE mode; Zoom shrinks scale.
 ;=======================================================================================
 ui_handle_rclick:
@@ -1604,7 +2033,7 @@ _uhr_airbrush:
         jsr ui_tools_all
         rts
 _uhr_spacing:
-        jsr spacing_cycle
+        jsr ovr_spacing_invoke
         jsr ui_tools_all
         rts
 _uhr_gridcycle:
@@ -1621,7 +2050,7 @@ _uhr_cfreehand:
         jsr ui_select_cfreehand
         lda cfreehand_fill
         bne _uhr_cfreehand_draw
-        jsr spacing_cycle
+        jsr ovr_spacing_invoke
 _uhr_cfreehand_draw:
         jsr ui_tools_all
         rts
@@ -1630,7 +2059,7 @@ _uhr_splitshape:
         ldx uhc_tmp
         lda shape_fill,x
         bne _uhr_split_filltype
-        jsr spacing_cycle
+        jsr ovr_spacing_invoke
 _uhr_splitdraw:
         jsr ui_tools_all
         rts
@@ -1789,6 +2218,38 @@ icon_data:
 icon_cfreehand_filled_data:
         .byte $00, $00, $78, $00, $FE, $00, $FF, $80
         .byte $7F, $80, $3F, $00, $1E, $00, $00, $00
+
+icon_rect_outline_data:
+        .byte $00, $00, $7F, $80, $40, $80, $40, $80
+        .byte $40, $80, $40, $80, $7F, $80, $00, $00
+
+icon_rect_filled_data:
+        .byte $00, $00, $7F, $80, $7F, $80, $7F, $80
+        .byte $7F, $80, $7F, $80, $7F, $80, $00, $00
+
+icon_circle_outline_data:
+        .byte $00, $00, $3F, $00, $21, $00, $40, $80
+        .byte $40, $80, $21, $00, $3F, $00, $00, $00
+
+icon_circle_filled_data:
+        .byte $00, $00, $3F, $00, $3F, $00, $7F, $80
+        .byte $7F, $80, $3F, $00, $3F, $00, $00, $00
+
+icon_ellipse_outline_data:
+        .byte $00, $00, $3F, $00, $40, $80, $80, $40
+        .byte $80, $40, $40, $80, $3F, $00, $00, $00
+
+icon_ellipse_filled_data:
+        .byte $00, $00, $3F, $00, $7F, $80, $FF, $C0
+        .byte $FF, $C0, $7F, $80, $3F, $00, $00, $00
+
+icon_polygon_outline_data:
+        .byte $00, $00, $0C, $00, $12, $00, $40, $80
+        .byte $80, $40, $40, $80, $12, $00, $0C, $00
+
+icon_polygon_filled_data:
+        .byte $00, $00, $0C, $00, $1E, $00, $7F, $80
+        .byte $FF, $C0, $7F, $80, $1E, $00, $0C, $00
 
 ; --- 10x8 action icons (2 bytes/row; 0=UNDO, 1=CLR) ---
 action_icon_data:

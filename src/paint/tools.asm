@@ -732,6 +732,8 @@ spacing_cycle:
         bcc +
         lda #0
 +       sta spacing_idx
+        lda #SPACING_MODE_EVERY
+        sta spacing_mode
         ; fall through
 
 spacing_load:
@@ -802,6 +804,20 @@ _tsl_setup:
         sta sp_y
         lda #0
         sta sp_tick
+        sta sp_nt_acc
+        sta sp_nt_acc+1
+        lda spacing_mode
+        sta sp_mode_runtime
+        cmp #SPACING_MODE_CONT
+        beq _tsl_run_cont
+        cmp #SPACING_MODE_AIR
+        beq _tsl_run_cont
+        lda spacing_every
+        bne _tsl_run_store
+_tsl_run_cont:
+        lda #1
+_tsl_run_store:
+        sta sp_run_every
 
         ; steps = max(dx, dy) + 1
         lda sp_dx+1
@@ -829,6 +845,24 @@ _tsl_init_err:
         inc sp_steps+1
 
 _tsl_err_setup:
+        lda sp_steps
+        sta sp_total_steps
+        sec
+        sbc #1
+        sta sp_nt_denom
+        lda sp_steps+1
+        sta sp_total_steps+1
+        sbc #0
+        sta sp_nt_denom+1
+        lda spacing_total
+        cmp #2
+        bcs _tsl_total_ok
+        lda #2
+_tsl_total_ok:
+        sec
+        sbc #1
+        sta sp_nt_num
+
         sec
         lda sp_dx
         sbc sp_dy
@@ -839,6 +873,9 @@ _tsl_err_setup:
 
 _tsl_loop:
         ; Always stamp start/end; inner points obey the spacing countdown.
+        lda sp_mode_runtime
+        cmp #SPACING_MODE_NTOTAL
+        beq _tsl_ntotal_check
         lda sp_steps+1
         bne _tsl_tick_check
         lda sp_steps
@@ -850,6 +887,37 @@ _tsl_tick_check:
         dec sp_tick
         bra _tsl_after_stamp
 
+_tsl_ntotal_check:
+        lda sp_steps+1
+        cmp sp_total_steps+1
+        bne _tsl_ntotal_end
+        lda sp_steps
+        cmp sp_total_steps
+        beq _tsl_stamp
+_tsl_ntotal_end:
+        lda sp_steps+1
+        bne _tsl_ntotal_acc
+        lda sp_steps
+        cmp #1
+        beq _tsl_stamp
+_tsl_ntotal_acc:
+        lda sp_nt_acc+1
+        cmp sp_nt_denom+1
+        bcc _tsl_after_stamp
+        bne _tsl_ntotal_due
+        lda sp_nt_acc
+        cmp sp_nt_denom
+        bcc _tsl_after_stamp
+_tsl_ntotal_due:
+        sec
+        lda sp_nt_acc
+        sbc sp_nt_denom
+        sta sp_nt_acc
+        lda sp_nt_acc+1
+        sbc sp_nt_denom+1
+        sta sp_nt_acc+1
+        bra _tsl_stamp
+
 _tsl_stamp:
         lda sp_x
         sta dab_x
@@ -857,13 +925,31 @@ _tsl_stamp:
         sta dab_x+1
         lda sp_y
         sta dab_y
+        lda sp_mode_runtime
+        cmp #SPACING_MODE_AIR
+        bne _tsl_stamp_brush
+        jsr sp_air_spray_current
+        bra _tsl_stamp_done
+_tsl_stamp_brush:
         jsr brush_dab
-        lda spacing_every
+_tsl_stamp_done:
+        lda sp_run_every
         sec
         sbc #1
         sta sp_tick
 
 _tsl_after_stamp:
+        lda sp_mode_runtime
+        cmp #SPACING_MODE_NTOTAL
+        bne _tsl_dec_steps_start
+        clc
+        lda sp_nt_acc
+        adc sp_nt_num
+        sta sp_nt_acc
+        lda sp_nt_acc+1
+        adc #0
+        sta sp_nt_acc+1
+_tsl_dec_steps_start:
         lda sp_steps
         bne _tsl_dec_steps
         dec sp_steps+1
@@ -942,6 +1028,46 @@ _tsl_y_dec:
 _tsl_done:
         rts
 
+sp_air_spray_current:
+        ldx spacing_air_count
+        bne _sasc_loop
+        inx
+_sasc_loop:
+        stx ab_cnt
+        jsr ab_next
+        and air_mask
+        sec
+        sbc air_radius
+        sta ab_dx
+        jsr ab_next
+        and air_mask
+        sec
+        sbc air_radius
+        sta ab_dy
+
+        ldx #0
+        lda ab_dx
+        bpl _sasc_xpos
+        ldx #$FF
+_sasc_xpos:
+        clc
+        adc sp_x
+        sta dab_x
+        txa
+        adc sp_x+1
+        sta dab_x+1
+
+        clc
+        lda sp_y
+        adc ab_dy
+        sta dab_y
+        jsr brush_dab
+
+        ldx ab_cnt
+        dex
+        bne _sasc_loop
+        rts
+
 ;--- shape: rubber-band preview; drag with either button (tool_btn), left=FG right=BG ---
 th_shape:
         lda cur_tool
@@ -967,7 +1093,7 @@ _ths_generic:
         jmp tool_shape_begin
 _ths_chkr:
         lda mouse_right_click
-        beq _ths_done
+        beq _ths_idle
         jsr tool_in_canvas
         bcc _ths_done
         lda #MOUSE_BUTTON_RIGHT
@@ -975,6 +1101,16 @@ _ths_chkr:
         lda cur_bg
         sta draw_color
         jmp tool_shape_begin
+_ths_idle:
+        lda cur_tool
+        cmp #TOOL_RECT
+        beq _ths_shape_guide
+        cmp #TOOL_CIRCLE
+        beq _ths_shape_guide
+        cmp #TOOL_ELLIPSE
+        bne _ths_done
+_ths_shape_guide:
+        jmp tool_rect_idle
 _ths_done:
         rts
 _ths_active:
@@ -1008,7 +1144,7 @@ _te_idle:
         jmp tool_ellipse_begin
 _te_chkr:
         lda mouse_right_click
-        beq _te_done
+        beq _te_idle_guide
         jsr tool_in_canvas
         bcc _te_done
         lda #MOUSE_BUTTON_RIGHT
@@ -1016,6 +1152,8 @@ _te_chkr:
         lda cur_bg
         sta draw_color
         jmp tool_ellipse_begin
+_te_idle_guide:
+        jmp tool_rect_idle
 _te_done:
         rts
 
@@ -1049,11 +1187,15 @@ _te_begin_rotate:
         jsr tool_ellipse_latch_radii
         lda #3
         sta ell_state
+        lda #$FF
+        sta ell_last_deg
+        sta ell_last_deg+1
         jsr tool_ellipse_update_angle
         lda ell_angle
         sta ell_start_angle
         lda #0
         sta ell_angle
+        jsr tool_ellipse_show_angle
         jmp tool_shape_preview
 _te_active_preview:
         jmp tool_shape_preview
@@ -1063,6 +1205,7 @@ _te_rotating:
         and tool_btn
         beq _te_commit
         jsr tool_ellipse_update_rotation
+        jsr tool_ellipse_show_angle
         jmp tool_shape_preview
 _te_commit:
         jsr tool_ellipse_update_rotation
@@ -2653,6 +2796,12 @@ _tic_yes:
 ; tool_shape_begin - record the anchor and snapshot the whole page once.
 ;---------------------------------------------------------------------------------------
 tool_shape_begin:
+        lda tool_has_prev
+        beq _tsb_clean
+        jsr tool_restore_prev
+        lda #0
+        sta tool_has_prev
+_tsb_clean:
         jsr undo_capture
         lda #1
         sta tool_drag_active
@@ -2664,6 +2813,9 @@ tool_shape_begin:
         lda cur_cy
         sta anchor_y
         jmp tool_snapshot_page
+
+tool_rect_idle:
+        jmp tool_brushsel_idle
 
 ; tool_snapshot_page - snapshot the whole visible page to SNAPSHOT_BASE; clear has_prev
 tool_snapshot_page:
@@ -4414,7 +4566,7 @@ _teua_nonzero:
         sta ell_minor
         lda ell_absx
         sta ell_major
-        jsr tool_angle_ratio64
+        jsr tool_angle_ratio32
 
         lda ell_xneg
         bne _teua_xmaj_xneg
@@ -4445,7 +4597,7 @@ _teua_ymajor:
         sta ell_minor
         lda ell_absy
         sta ell_major
-        jsr tool_angle_ratio64
+        jsr tool_angle_ratio32
 
         lda ell_xneg
         bne _teua_ymaj_xneg
@@ -4484,7 +4636,7 @@ tool_ellipse_update_rotation:
         sta ell_angle
         rts
 
-tool_angle_ratio64:
+tool_angle_ratio32:
         lda ell_major
         bne _tar_go
         lda #0
@@ -4495,7 +4647,7 @@ _tar_go:
         sta ell_num
         lda #0
         sta ell_num+1
-        ldx #6
+        ldx #5
 _tar_sh:
         asl ell_num
         rol ell_num+1
@@ -4519,9 +4671,9 @@ _tar_wait:
         bit DIVBUSY
         bmi _tar_wait
         lda DIVOUT+4
-        cmp #65
+        cmp #33
         bcc _tar_store
-        lda #64
+        lda #32
 _tar_store:
         sta ell_q
         rts
@@ -4544,10 +4696,22 @@ tool_ellipse_show_angle:
         sta ell_deg
         lda MULTOUT+2
         sta ell_deg+1
+        lda ell_deg
+        cmp ell_last_deg
+        bne _tesa_store_last
+        lda ell_deg+1
+        cmp ell_last_deg+1
+        bne _tesa_store_last
+        rts
+_tesa_store_last:
+        lda ell_deg
+        sta ell_last_deg
+        lda ell_deg+1
+        sta ell_last_deg+1
 
         lda #$30
-        sta s_ellipse_angle+6
-        sta s_ellipse_angle+7
+        sta s_ellipse_angle
+        sta s_ellipse_angle+1
 
 _tesa_hund:
         lda ell_deg+1
@@ -4563,7 +4727,7 @@ _tesa_sub100:
         lda ell_deg+1
         sbc #0
         sta ell_deg+1
-        inc s_ellipse_angle+6
+        inc s_ellipse_angle
         bra _tesa_hund
 
 _tesa_tens:
@@ -4580,17 +4744,32 @@ _tesa_sub10:
         lda ell_deg+1
         sbc #0
         sta ell_deg+1
-        inc s_ellipse_angle+7
+        inc s_ellipse_angle+1
         bra _tesa_tens
 
 _tesa_ones:
         lda ell_deg
         clc
         adc #$30
-        sta s_ellipse_angle+8
+        sta s_ellipse_angle+2
+        lda s_ellipse_angle
+        cmp #$30
+        bne _tesa_from_hund
+        lda s_ellipse_angle+1
+        cmp #$30
+        bne _tesa_from_tens
+        lda #<(s_ellipse_angle+2)
+        ldx #>(s_ellipse_angle+2)
+        bra _tesa_show
+_tesa_from_tens:
+        lda #<(s_ellipse_angle+1)
+        ldx #>(s_ellipse_angle+1)
+        bra _tesa_show
+_tesa_from_hund:
         lda #<s_ellipse_angle
         ldx #>s_ellipse_angle
-        jsr menu_set_title_status
+_tesa_show:
+        jsr menu_update_title_status
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -4673,7 +4852,8 @@ ell_major:        .byte 0
 ell_q:            .byte 0
 ell_num:          .word 0
 ell_deg:          .word 0
-s_ellipse_angle:  .text "Angle 000", 0
+ell_last_deg:     .word $FFFF
+s_ellipse_angle:  .text "000*", 0
 
 tff_minx:         .word 0
 tff_maxx:         .word 0
@@ -4734,6 +4914,12 @@ sp_x:             .word 0
 sp_y:             .byte 0
 sp_steps:         .word 0
 sp_tick:          .byte 0
+sp_run_every:     .byte 1
+sp_mode_runtime:  .byte 0
+sp_total_steps:   .word 0
+sp_nt_denom:      .word 0
+sp_nt_acc:        .word 0
+sp_nt_num:        .byte 0
 sro_x1:           .word 0
 sro_y1:           .byte 0
 

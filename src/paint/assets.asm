@@ -67,10 +67,28 @@ _abl_flip:
         bcs _abl_flip_failed
         lda #1
         sta asset_ovr_flip_ready
-        rts
+        bra _abl_notimpl
 _abl_flip_failed:
         lda #0
         sta asset_ovr_flip_ready
+_abl_notimpl:
+        jsr asset_load_ovr_notimpl
+        bcs _abl_notimpl_failed
+        lda #1
+        sta asset_ovr_notimpl_ready
+        bra _abl_spacing
+_abl_notimpl_failed:
+        lda #0
+        sta asset_ovr_notimpl_ready
+_abl_spacing:
+        jsr asset_load_ovr_spacing
+        bcs _abl_spacing_failed
+        lda #1
+        sta asset_ovr_spacing_ready
+        rts
+_abl_spacing_failed:
+        lda #0
+        sta asset_ovr_spacing_ready
         rts
 
 asset_load_uifont:
@@ -220,6 +238,48 @@ asset_load_ovr_flip:
         sta asset_dst_mb
         jmp asset_load_to_attic
 
+asset_load_ovr_notimpl:
+        lda #<ovr_notimpl_name
+        sta asset_name_ptr
+        lda #>ovr_notimpl_name
+        sta asset_name_ptr+1
+        lda #ovr_notimpl_name_end - ovr_notimpl_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_NOTIMPL_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_NOTIMPL_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_NOTIMPL_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_NOTIMPL_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+asset_load_ovr_spacing:
+        lda #<ovr_spacing_name
+        sta asset_name_ptr
+        lda #>ovr_spacing_name
+        sta asset_name_ptr+1
+        lda #ovr_spacing_name_end - ovr_spacing_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_SPACING_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_SPACING_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_SPACING_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_SPACING_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
 ;---------------------------------------------------------------------------------------
 ; asset_load_to_attic
 ;
@@ -315,6 +375,14 @@ ovr_flip_name:
         .text "ovr-flip"
 ovr_flip_name_end:
 
+ovr_notimpl_name:
+        .text "ovr-notimpl"
+ovr_notimpl_name_end:
+
+ovr_spacing_name:
+        .text "ovr-spacing"
+ovr_spacing_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -329,3 +397,5 @@ asset_ovr_file_ready:   .byte 0
 asset_ovr_flood_ready:  .byte 0
 asset_ovr_quit_ready:   .byte 0
 asset_ovr_flip_ready:   .byte 0
+asset_ovr_notimpl_ready: .byte 0
+asset_ovr_spacing_ready: .byte 0

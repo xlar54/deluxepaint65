@@ -42,6 +42,11 @@ FILL_GRAD_SHAPE      = 3
 FILL_GRAD_CIR        = 4
 FILL_GRAD_CON        = 5
 
+SPACING_MODE_CONT    = 0        ; continuous path, every pixel
+SPACING_MODE_EVERY   = 1        ; Every Nth dot
+SPACING_MODE_NTOTAL  = 2        ; N Total stamps distributed along the path
+SPACING_MODE_AIR     = 3        ; Airbrush sprays along the path
+
 FILE_REQ_MODE_LOAD   = 0
 FILE_REQ_MODE_SAVE   = 1
 FILE_REQ_MODE_DELETE = 2
@@ -87,8 +92,16 @@ paint_state_init:
         sta air_nozzle_idx
         jsr air_load_nozzle
         lda #0                  ; default spacing = every pixel
+        sta spacing_mode
         sta spacing_idx
+        sta spacing_air_idx
         jsr spacing_load
+        lda #4                  ; default N Total table index = 40
+        sta spacing_total_idx
+        lda #40
+        sta spacing_total
+        lda #1
+        sta spacing_air_count
         lda #FILL_TYPE_SOLID
         sta fill_type_mode
         sta gf_mode             ; solid fill means no gradient dispatcher
@@ -153,6 +166,11 @@ air_mask:      .byte $0F        ; mask for power-of-two spray span
 air_dabs:      .byte 6          ; brush dabs per frame
 spacing_idx:   .byte 0          ; line/shape spacing preset index
 spacing_every: .byte 1          ; stamp every Nth Bresenham point
+spacing_mode:  .byte 0          ; SPACING_MODE_* from the Spacing requester
+spacing_total_idx: .byte 4      ; requester table index, default 40 total
+spacing_total: .byte 40         ; N Total target stamp count
+spacing_air_idx: .byte 0        ; requester table index, default 1 spray
+spacing_air_count: .byte 1      ; airbrush sprays per path point
 mag_on:         .byte 0         ; magnify (fat-bits) mode active
 fill_type_mode: .byte FILL_TYPE_SOLID ; current Fill Type requester mode
 fill_type_wrap: .byte 0         ; Fill Type Wrap toggle
