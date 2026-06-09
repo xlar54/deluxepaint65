@@ -70,7 +70,7 @@ pointer_sprite_init:
         rts
 
 ;---------------------------------------------------------------------------------------
-; pointer_position - sprite 0 = mouse pixel + screen offset
+; pointer_position - sprite 0 = mouse pixel + screen offset - shape hotspot
 ;---------------------------------------------------------------------------------------
 pointer_position:
         jsr pointer_update_shape
@@ -80,6 +80,13 @@ pointer_position:
         sta SPRITE0_X
         lda mouse_x+1
         adc #0
+        sta pointer_x_hi
+        sec
+        lda SPRITE0_X
+        sbc pointer_hot_x
+        sta SPRITE0_X
+        lda pointer_x_hi
+        sbc #0
         ; X bit8 -> SPRITE_X_MSB bit0
         lsr a                   ; bit0 of high byte -> carry
         bcc _pp_clr8
@@ -95,24 +102,79 @@ _pp_y:
         clc
         lda mouse_y
         adc #SPRITE_SCREEN_Y
+        sec
+        sbc pointer_hot_y
         sta SPRITE0_Y
         rts
 
 ;---------------------------------------------------------------------------------------
-; pointer_update_shape - arrow normally, eyedropper while screen-colour picking.
+; pointer_update_shape - UI uses arrow; canvas uses active tool cursor.
 ;---------------------------------------------------------------------------------------
 pointer_update_shape:
+        lda mouse_y
+        cmp #CANVAS_Y0
+        bcc pointer_set_arrow
+        lda mouse_x+1
+        cmp #>TOOLBOX_X
+        bcc _pus_canvas
+        bne pointer_set_arrow
+        lda mouse_x
+        cmp #<TOOLBOX_X
+        bcs pointer_set_arrow
+_pus_canvas:
         lda color_pick_active
         beq _pus_arrow
+        jmp pointer_set_eyedropper
+_pus_arrow:
+        lda air_size_active
+        beq _pus_chk_air
+        jmp pointer_set_size
+_pus_chk_air:
+        lda cur_tool
+        cmp #TOOL_AIRBRUSH
+        bne _pus_plain_arrow
+        jmp pointer_set_crosshair
+_pus_plain_arrow:
+        jmp pointer_set_arrow
+
+pointer_set_arrow:
+        lda #0
+        sta pointer_hot_x
+        sta pointer_hot_y
+        lda #<(pointer_shape / 64)
+        sta paint_sprite_ptrs
+        lda #>(pointer_shape / 64)
+        sta paint_sprite_ptrs+1
+        rts
+
+pointer_set_eyedropper:
+        lda #0
+        sta pointer_hot_x
+        sta pointer_hot_y
         lda #<(pointer_eyedropper_shape / 64)
         sta paint_sprite_ptrs
         lda #>(pointer_eyedropper_shape / 64)
         sta paint_sprite_ptrs+1
         rts
-_pus_arrow:
-        lda #<(pointer_shape / 64)
+
+pointer_set_crosshair:
+        lda #5                  ; centre of the 11x11 crosshair bitmap
+        sta pointer_hot_x
+        lda #5
+        sta pointer_hot_y
+        lda #<(pointer_crosshair_shape / 64)
         sta paint_sprite_ptrs
-        lda #>(pointer_shape / 64)
+        lda #>(pointer_crosshair_shape / 64)
+        sta paint_sprite_ptrs+1
+        rts
+
+pointer_set_size:
+        lda #0                  ; SIZE label hangs down/right from the nozzle centre
+        sta pointer_hot_x
+        sta pointer_hot_y
+        lda #<(pointer_size_shape / 64)
+        sta paint_sprite_ptrs
+        lda #>(pointer_size_shape / 64)
         sta paint_sprite_ptrs+1
         rts
 
@@ -124,6 +186,10 @@ _pus_arrow:
 paint_sprite_ptrs:
         .word 0                 ; sprite 0 shape index (set at init)
         .word 0,0,0,0,0,0,0     ; sprites 1..7 (unused)
+
+pointer_hot_x: .byte 0
+pointer_hot_y: .byte 0
+pointer_x_hi:  .byte 0
 
         .align 64
 pointer_shape:
@@ -176,4 +242,56 @@ pointer_eyedropper_shape:
         .byte %00000000,%00111111,%00000000
         .byte %00000000,%00011110,%00000000
         .byte %00000000,%00001100,%00000000
+        .byte 0
+
+        .align 64
+pointer_crosshair_shape:
+        ; Symmetric 11x11 airbrush crosshair, hotspot at the exact centre (5,5).
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %11111111,%11100000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte 0
+
+        .align 64
+pointer_size_shape:
+        ; Vertical SIZE label. The solid nozzle circle is drawn as a temporary canvas
+        ; overlay; this sprite supplies the label below the cursor.
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00000000,%00000000,%00000000
+        .byte %00011100,%00000000,%00000000
+        .byte %00100000,%00000000,%00000000
+        .byte %00011000,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00111000,%00000000,%00000000
+        .byte %00011100,%00000000,%00000000
+        .byte %00001000,%00000000,%00000000
+        .byte %00001000,%00000000,%00000000
+        .byte %00001000,%00000000,%00000000
+        .byte %00011100,%00000000,%00000000
+        .byte %00111100,%00000000,%00000000
+        .byte %00000100,%00000000,%00000000
+        .byte %00001000,%00000000,%00000000
+        .byte %00010000,%00000000,%00000000
+        .byte %00111100,%00000000,%00000000
+        .byte %00111100,%00000000,%00000000
+        .byte %00100000,%00000000,%00000000
         .byte 0

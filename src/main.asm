@@ -230,6 +230,14 @@ _ml_run:
         jsr menu_shortcut_update        ; DPaint shortcuts: About/Quit, etc.
         jsr menu_bar_update             ; brand name <-> menu titles on hover
 
+        ; SIZE/nozzle mode owns input until it is committed, so a held/right click
+        ; cannot be reinterpreted as another toolbar requester.
+        lda air_size_active
+        beq _ml_regular_input
+        jsr tool_handle
+        jmp main_loop
+
+_ml_regular_input:
         ; --- left-click (edge): toolbar select / actions / palette (x >= TOOLBOX_X) ---
         lda mouse_left_click
         beq _ml_rclick

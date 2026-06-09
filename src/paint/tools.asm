@@ -57,6 +57,10 @@ _th_chkpick:
         beq th_normal
         jmp mag_pick_handle
 th_normal:
+        lda air_size_active
+        beq _th_chkfloat
+        jmp air_size_handle
+_th_chkfloat:
         lda bsr_float_active
         beq _th_dispatch
         jmp tool_brush_float_handle
@@ -489,6 +493,234 @@ air_load_nozzle:
 air_radius_table: .byte 4, 8, 16, 32
 air_mask_table:   .byte $07, $0F, $1F, $3F
 air_dabs_table:   .byte 4, 6, 8, 10
+
+;---------------------------------------------------------------------------------------
+; air_size_invoke / air_size_handle - DPaint-style Airbrush nozzle sizing.
+; Right-click the Airbrush icon, move to the canvas, drag either button diagonally.
+; The SIZE label is a hardware sprite; the solid circle is a temporary canvas preview.
+;---------------------------------------------------------------------------------------
+air_size_invoke:
+        lda #TOOL_AIRBRUSH
+        sta cur_tool
+        lda #1
+        sta air_size_active
+        lda #0
+        sta tool_has_prev
+        sta tool_drag_active
+        sta tool_btn
+        rts
+
+air_size_handle:
+        lda air_size_active
+        cmp #2
+        beq _ash_drag
+
+        jsr tool_in_canvas
+        bcs _ash_armed_canvas
+        lda tool_has_prev
+        beq _ash_done
+        jsr tool_restore_prev
+        lda #0
+        sta tool_has_prev
+_ash_done:
+        rts
+
+_ash_armed_canvas:
+        lda mouse_left_click
+        beq _ash_chk_right
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        bra _ash_start_drag
+_ash_chk_right:
+        lda mouse_right_click
+        beq _ash_preview
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+_ash_start_drag:
+        jsr tool_clamp_cursor
+        lda cur_cx
+        sta anchor_x
+        lda cur_cx+1
+        sta anchor_x+1
+        lda cur_cy
+        sta anchor_y
+        lda #2
+        sta air_size_active
+        bra _ash_preview
+
+_ash_drag:
+        lda mouse_buttons
+        and tool_btn
+        beq _ash_commit
+        jsr tool_clamp_cursor
+        jsr air_size_update_radius
+
+_ash_preview:
+        jsr tool_clip_canvas
+        lda tool_has_prev
+        beq _ash_snapshot
+        jsr tool_restore_prev
+        bra _ash_draw
+_ash_snapshot:
+        jsr tool_snapshot_page
+_ash_draw:
+        jsr tool_clamp_cursor
+        jsr air_size_calc_cells
+        jsr air_size_draw_circle
+        jsr tool_save_cur_cells
+        lda #1
+        sta tool_has_prev
+        jmp tool_clip_off
+
+_ash_commit:
+        lda tool_has_prev
+        beq _ash_commit_clear
+        jsr tool_restore_prev
+_ash_commit_clear:
+        lda #0
+        sta tool_has_prev
+        sta air_size_active
+        sta tool_btn
+        jmp tool_clip_off
+
+air_size_update_radius:
+        jsr tool_calc_dxdy
+        lda tool_adx+1
+        bne _asur_max
+        lda tool_adx
+        cmp tool_ady
+        bcs _asur_have
+        lda tool_ady
+_asur_have:
+        lsr                     ; slower sizing: 2px drag grows nozzle by 1px
+        bne _asur_nonzero
+        lda #1
+_asur_nonzero:
+        cmp #33
+        bcc _asur_store
+_asur_max:
+        lda #32
+_asur_store:
+        sta air_radius
+        jmp air_size_update_mask
+
+air_size_update_mask:
+        lda air_radius
+        cmp #2
+        bcs _asum_r2
+        lda #$01
+        ldx #2
+        bra _asum_store
+_asum_r2:
+        cmp #3
+        bcs _asum_r4
+        lda #$03
+        ldx #3
+        bra _asum_store
+_asum_r4:
+        cmp #5
+        bcs _asum_r8
+        lda #$07
+        ldx #4
+        bra _asum_store
+_asum_r8:
+        cmp #9
+        bcs _asum_r16
+        lda #$0F
+        ldx #6
+        bra _asum_store
+_asum_r16:
+        cmp #17
+        bcs _asum_r32
+        lda #$1F
+        ldx #8
+        bra _asum_store
+_asum_r32:
+        lda #$3F
+        ldx #10
+_asum_store:
+        sta air_mask
+        stx air_dabs
+        rts
+
+air_size_calc_cells:
+        ; bx0 = max(0, cur_cx - air_radius)
+        sec
+        lda cur_cx
+        sbc air_radius
+        sta bx0
+        lda cur_cx+1
+        sbc #0
+        sta bx0+1
+        bpl _ascc_x0ok
+        lda #0
+        sta bx0
+        sta bx0+1
+_ascc_x0ok:
+        ; bx1 = min(CANVAS_X1, cur_cx + air_radius)
+        clc
+        lda cur_cx
+        adc air_radius
+        sta bx1
+        lda cur_cx+1
+        adc #0
+        sta bx1+1
+        lda bx1+1
+        cmp #>CANVAS_X1
+        bcc _ascc_y0
+        bne _ascc_x1clamp
+        lda bx1
+        cmp #<CANVAS_X1
+        bcc _ascc_y0
+        beq _ascc_y0
+_ascc_x1clamp:
+        lda #<CANVAS_X1
+        sta bx1
+        lda #>CANVAS_X1
+        sta bx1+1
+
+_ascc_y0:
+        sec
+        lda cur_cy
+        sbc air_radius
+        bcs _ascc_y0cmp
+        lda #CANVAS_Y0
+        bra _ascc_y0store
+_ascc_y0cmp:
+        cmp #CANVAS_Y0
+        bcs _ascc_y0store
+        lda #CANVAS_Y0
+_ascc_y0store:
+        sta by0
+
+        clc
+        lda cur_cy
+        adc air_radius
+        bcs _ascc_y1clamp
+        cmp #CANVAS_Y1
+        bcc _ascc_y1store
+        beq _ascc_y1store
+_ascc_y1clamp:
+        lda #CANVAS_Y1
+_ascc_y1store:
+        sta by1
+        jmp tool_bbox_to_cells
+
+air_size_draw_circle:
+        lda cur_cx
+        sta circ_cx
+        lda cur_cx+1
+        sta circ_cx+1
+        lda cur_cy
+        sta circ_cy
+        lda air_radius
+        sta circ_r
+        lda #1
+        sta circ_col
+        lda #0
+        sta circ_grad
+        clc
+        jmp draw_circle
 
 ; spacing_cycle - quick stand-in for the eventual Spacing requester.
 ; Presets control how often line/shape paths stamp the current brush.
@@ -4406,6 +4638,7 @@ tool_clear_edit_state:
         sta tx_active
         sta stroke_active
         sta air_active
+        sta air_size_active
         sta ell_state
         rts
 
@@ -4418,6 +4651,7 @@ tool_btn:         .byte 0       ; which button started the current drag (LEFT/RI
 tool_preview_outline: .byte 0   ; 1 = rubber-band filled shapes as outlines only
 tool_brush_outline: .byte 0     ; 1 = graphics outlines call tool_spaced_line
 air_active:       .byte 0       ; airbrush stroke has already captured undo
+air_size_active:  .byte 0       ; 1=armed, 2=drag-sizing the airbrush nozzle
 anchor_x:         .word 0
 anchor_y:         .byte 0
 cur_cx:           .word 0

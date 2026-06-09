@@ -1440,7 +1440,7 @@ _uhbc_done:
 ;=======================================================================================
 ; ui_handle_rclick - right-click in the toolbar:
 ; Palette swatches set BG colour. Outline tools cycle spacing presets. Fill and
-; filled-shape tools open Fill Type. Airbrush cycles nozzle presets; Zoom shrinks scale.
+; filled-shape tools open Fill Type. Airbrush starts SIZE mode; Zoom shrinks scale.
 ;=======================================================================================
 ui_handle_rclick:
         lda mouse_y
@@ -1460,6 +1460,22 @@ _uhr_rdiv:
         bra _uhr_rdiv
 _uhr_rdone:
         txa
+        cmp #2                  ; row 2: Fill | Airbrush
+        bne _uhr_not_airrow
+        lda mouse_x+1
+        cmp #>TOOL_COL1_X
+        bcc _uhr_airrow_lo
+        bne _uhr_airrow_force
+        lda mouse_x
+        cmp #<(TOOL_COL1_X-2)   ; forgive clicks on the shared bevel/divider
+        bcc _uhr_airrow_lo
+_uhr_airrow_force:
+        lda #TOOL_AIRBRUSH
+        sta uhc_tmp
+        bra _uhr_col0
+_uhr_airrow_lo:
+        txa
+_uhr_not_airrow:
         asl                     ; row*2 = col0 id
         sta uhc_tmp
         lda mouse_x+1
@@ -1507,7 +1523,7 @@ _uhr_zoomout:
         jsr ui_tools_all
         rts
 _uhr_airbrush:
-        jsr air_cycle_nozzle
+        jsr air_size_invoke
         jsr ui_tools_all
         rts
 _uhr_spacing:
