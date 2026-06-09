@@ -132,7 +132,13 @@ _pus_arrow:
 _pus_chk_air:
         lda cur_tool
         cmp #TOOL_AIRBRUSH
-        bne _pus_plain_arrow
+        beq _pus_crosshair
+        cmp #TOOL_DFREEHAND
+        beq _pus_crosshair
+        cmp #TOOL_CFREEHAND
+        beq _pus_crosshair
+        bra _pus_plain_arrow
+_pus_crosshair:
         jmp pointer_set_crosshair
 _pus_plain_arrow:
         jmp pointer_set_arrow
@@ -141,6 +147,8 @@ pointer_set_arrow:
         lda #0
         sta pointer_hot_x
         sta pointer_hot_y
+        lda #$0F                ; normal pointer colour
+        sta SPRITE0_COLOR
         lda #<(pointer_shape / 64)
         sta paint_sprite_ptrs
         lda #>(pointer_shape / 64)
@@ -151,6 +159,8 @@ pointer_set_eyedropper:
         lda #0
         sta pointer_hot_x
         sta pointer_hot_y
+        lda #$0F
+        sta SPRITE0_COLOR
         lda #<(pointer_eyedropper_shape / 64)
         sta paint_sprite_ptrs
         lda #>(pointer_eyedropper_shape / 64)
@@ -162,6 +172,7 @@ pointer_set_crosshair:
         sta pointer_hot_x
         lda #5
         sta pointer_hot_y
+        jsr pointer_crosshair_color
         lda #<(pointer_crosshair_shape / 64)
         sta paint_sprite_ptrs
         lda #>(pointer_crosshair_shape / 64)
@@ -172,10 +183,36 @@ pointer_set_size:
         lda #0                  ; SIZE label hangs down/right from the nozzle centre
         sta pointer_hot_x
         sta pointer_hot_y
+        lda #$0F
+        sta SPRITE0_COLOR
         lda #<(pointer_size_shape / 64)
         sta paint_sprite_ptrs
         lda #>(pointer_size_shape / 64)
         sta paint_sprite_ptrs+1
+        rts
+
+pointer_crosshair_color:
+        inc pointer_flash
+
+        lda mouse_x
+        sta plot_x
+        lda mouse_x+1
+        sta plot_x+1
+        lda mouse_y
+        sta plot_y
+        jsr canvas_get_pixel
+        cmp #$02                ; red underneath the crosshair hotspot?
+        bne _pcc_red
+
+        lda pointer_flash
+        and #$08
+        beq _pcc_red
+        lda #$00                ; black phase when red would disappear on red art
+        bra _pcc_store
+_pcc_red:
+        lda #$02                ; normal paint cursor colour: red
+_pcc_store:
+        sta SPRITE0_COLOR
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -190,6 +227,7 @@ paint_sprite_ptrs:
 pointer_hot_x: .byte 0
 pointer_hot_y: .byte 0
 pointer_x_hi:  .byte 0
+pointer_flash: .byte 0
 
         .align 64
 pointer_shape:

@@ -745,6 +745,12 @@ ui_box_fill:
 ; 2 bytes/row: left = cols 0..7 (bit7=col0), right = cols 8..9 (bit7=col8). id*16 fits X.
 ;---------------------------------------------------------------------------------------
 ui_draw_icon:
+        cpx #TOOL_CFREEHAND
+        bne _udi_chk_text
+        lda cfreehand_fill
+        beq _udi_chk_text
+        jmp ui_draw_cfreehand_filled_icon
+_udi_chk_text:
         cpx #TOOL_TEXT
         beq ui_draw_text_icon
         txa
@@ -799,6 +805,77 @@ _udi_skip:
         lda ico_row
         cmp #ICON_H
         bne _udi_row
+        rts
+
+; Filled Freehand Shape icon: black field with the filled-shape bitmap knocked
+; back to the normal grey button face, matching DPaint's inverted filled-tool cue.
+ui_draw_cfreehand_filled_icon:
+        clc
+        lda ut_cx
+        adc #1
+        sta bf_x
+        lda ut_cx+1
+        adc #0
+        sta bf_x+1
+        clc
+        lda ut_cy
+        adc #1
+        sta bf_y
+        lda #ICON_W
+        sta bf_w
+        lda #0
+        sta bf_w+1
+        lda #ICON_H
+        sta bf_h
+        lda #ICON_COL
+        sta bf_col
+        jsr ui_box_fill
+
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udcfi_row:
+        ldx ico_idx
+        lda icon_cfreehand_filled_data,x
+        sta ico_hi8
+        inx
+        lda icon_cfreehand_filled_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udcfi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udcfi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #BTN_FACE
+        sta plot_col
+        jsr plot_pixel
+_udcfi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udcfi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udcfi_row
         rts
 
 ; Text uses the boot-loaded UI font asset instead of a hand-coded pictograph.
@@ -1539,10 +1616,13 @@ _uhr_filltype:
         jsr ui_tools_all
         rts
 _uhr_cfreehand:
-        jsr ui_select_cfreehand
         lda cfreehand_fill
         bne _uhr_filltype
+        jsr ui_select_cfreehand
+        lda cfreehand_fill
+        bne _uhr_cfreehand_draw
         jsr spacing_cycle
+_uhr_cfreehand_draw:
         jsr ui_tools_all
         rts
 _uhr_splitshape:
@@ -1705,6 +1785,10 @@ icon_data:
         ; ZM zoom
         .byte $7F, $80, $40, $80, $5E, $80, $52, $80
         .byte $52, $80, $5E, $80, $40, $80, $7F, $80
+
+icon_cfreehand_filled_data:
+        .byte $00, $00, $78, $00, $FE, $00, $FF, $80
+        .byte $7F, $80, $3F, $00, $1E, $00, $00, $00
 
 ; --- 10x8 action icons (2 bytes/row; 0=UNDO, 1=CLR) ---
 action_icon_data:
