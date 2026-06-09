@@ -57,6 +57,10 @@ _th_chkpick:
         beq th_normal
         jmp mag_pick_handle
 th_normal:
+        lda bsr_float_active
+        beq _th_dispatch
+        jmp tool_brush_float_handle
+_th_dispatch:
         ldx cur_tool
         lda tool_class,x
         cmp #TC_FREEHAND
@@ -2777,6 +2781,9 @@ _tbc_capture:
         bne _tbc_finish
         jsr undo_capture
         jsr tool_brushsel_lift_rect
+        jsr tool_snapshot_page
+        lda #1
+        sta bsr_float_active
 
 _tbc_finish:
         lda #0
@@ -2932,6 +2939,133 @@ tool_brushsel_lift_rect:
         sta rect_grad
         sec
         jmp draw_rect
+
+tool_brush_float_handle:
+        jsr tool_in_canvas
+        bcs _tbf_in_canvas
+        lda tool_has_prev
+        beq _tbf_done
+        jsr tool_restore_prev
+        lda #0
+        sta tool_has_prev
+_tbf_done:
+        rts
+
+_tbf_in_canvas:
+        jsr tool_clip_canvas
+        lda mouse_left_click
+        ora mouse_right_click
+        bne _tbf_drop
+
+        lda tool_has_prev
+        beq _tbf_preview_clean
+        jsr tool_restore_prev
+_tbf_preview_clean:
+        jsr tool_clamp_cursor
+        jsr tool_brush_float_cells
+        jsr tool_brush_float_draw
+        jsr tool_save_cur_cells
+        lda #1
+        sta tool_has_prev
+        jmp tool_clip_off
+
+_tbf_drop:
+        lda tool_has_prev
+        beq _tbf_drop_clean
+        jsr tool_restore_prev
+_tbf_drop_clean:
+        jsr tool_clamp_cursor
+        jsr tool_brush_float_draw
+        lda #0
+        sta tool_has_prev
+        sta bsr_float_active
+        jmp tool_clip_off
+
+tool_brush_float_draw:
+        lda cur_cx
+        sta dab_x
+        lda cur_cx+1
+        sta dab_x+1
+        lda cur_cy
+        sta dab_y
+        jmp custom_brush_dab
+
+tool_brush_float_cells:
+        ; x0 = max(0, cur_cx - custom_brush_hx)
+        sec
+        lda cur_cx
+        sbc custom_brush_hx
+        sta bx0
+        lda cur_cx+1
+        sbc custom_brush_hx+1
+        sta bx0+1
+        bpl _tbfc_x0_ok
+        lda #0
+        sta bx0
+        sta bx0+1
+_tbfc_x0_ok:
+        ; x1 = min(CANVAS_X1, x0 + custom_brush_w - 1)
+        clc
+        lda bx0
+        adc custom_brush_w
+        sta bx1
+        lda bx0+1
+        adc custom_brush_w+1
+        sta bx1+1
+        sec
+        lda bx1
+        sbc #1
+        sta bx1
+        lda bx1+1
+        sbc #0
+        sta bx1+1
+        lda bx1+1
+        cmp #>CANVAS_X1
+        bcc _tbfc_y0
+        bne _tbfc_x1_clamp
+        lda bx1
+        cmp #<CANVAS_X1
+        bcc _tbfc_y0
+        beq _tbfc_y0
+_tbfc_x1_clamp:
+        lda #<CANVAS_X1
+        sta bx1
+        lda #>CANVAS_X1
+        sta bx1+1
+
+_tbfc_y0:
+        ; y0 = max(CANVAS_Y0, cur_cy - custom_brush_hy)
+        sec
+        lda cur_cy
+        sbc custom_brush_hy
+        bcs _tbfc_y0_cmp
+        lda #CANVAS_Y0
+        bra _tbfc_y0_store
+_tbfc_y0_cmp:
+        cmp #CANVAS_Y0
+        bcs _tbfc_y0_store
+        lda #CANVAS_Y0
+_tbfc_y0_store:
+        sta by0
+
+        ; y1 = min(CANVAS_Y1, y0 + custom_brush_h - 1)
+        clc
+        adc custom_brush_h
+        bcs _tbfc_y1_clamp
+        sec
+        sbc #1
+        bcs _tbfc_y1_cmp
+        lda by0
+        bra _tbfc_y1_store
+_tbfc_y1_cmp:
+        cmp #CANVAS_Y1
+        bcc _tbfc_y1_store
+        beq _tbfc_y1_store
+_tbfc_y1_clamp:
+        lda #CANVAS_Y1
+_tbfc_y1_store:
+        sta by1
+        jmp tool_bbox_to_cells
 
 tool_brushsel_bounds:
         lda anchor_x+1
@@ -4268,6 +4402,7 @@ tool_clear_edit_state:
         sta cv_state
         sta pg_count
         sta pg_filled_mode
+        sta bsr_float_active
         sta tx_active
         sta stroke_active
         sta air_active
@@ -4347,6 +4482,7 @@ bsr_h:            .byte 0
 bsr_px:           .word 0
 bsr_py:           .byte 0
 bsr_rows:         .byte 0
+bsr_float_active: .byte 0       ; 1 = cut brush is floating under the cursor until drop
 
 ab_rng:           .byte $A5     ; airbrush LFSR seed
 ab_dx:            .byte 0
