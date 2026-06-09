@@ -1210,10 +1210,9 @@ _te_rotating:
 _te_commit:
         jsr tool_ellipse_update_rotation
         jsr tool_shape_commit
-        jsr tool_ellipse_show_angle
         lda #0
         sta ell_state
-        rts
+        jmp tool_ellipse_clear_angle
 
 tool_ellipse_begin:
         jsr tool_shape_begin
@@ -3342,12 +3341,19 @@ _tbc_capture:
         jsr tool_clamp_cursor
         jsr tool_brushsel_capture
 
+        lda #0
+        sta bsr_float_cut
+        lda #1
+        sta bsr_float_active
+
         lda tool_btn
         cmp #MOUSE_BUTTON_RIGHT
         bne _tbc_finish
         jsr undo_capture
         jsr tool_brushsel_lift_rect
         jsr tool_snapshot_page
+        lda #1
+        sta bsr_float_cut
         lda #1
         sta bsr_float_active
 
@@ -3523,12 +3529,19 @@ tool_brushpoly_commit:
 _tbpc_go:
         jsr tool_brushpoly_capture
 
+        lda #0
+        sta bsr_float_cut
+        lda #1
+        sta bsr_float_active
+
         lda tool_btn
         cmp #MOUSE_BUTTON_RIGHT
         bne _tbpc_finish
         jsr undo_capture
         jsr tool_brushpoly_lift
         jsr tool_snapshot_page
+        lda #1
+        sta bsr_float_cut
         lda #1
         sta bsr_float_active
 
@@ -3745,10 +3758,15 @@ _tbf_drop:
         jsr tool_restore_prev
 _tbf_drop_clean:
         jsr tool_clamp_cursor
+        lda bsr_float_cut
+        bne _tbf_drop_draw
+        jsr undo_capture
+_tbf_drop_draw:
         jsr tool_brush_float_draw
         lda #0
         sta tool_has_prev
         sta bsr_float_active
+        sta bsr_float_cut
         jmp tool_clip_off
 
 tool_brush_float_draw:
@@ -4066,6 +4084,7 @@ tool_calc_cur_cells:
 
 ; tool_bbox_to_cells - convert clamped pixel bbox (bx0/bx1/by0/by1) -> cur_cc*/cr*
 tool_bbox_to_cells:
+        jsr tool_bbox_apply_symmetry
         ; cc0 = bx0 >> 3
         lda bx0+1
         sta pb_tmp
@@ -4099,6 +4118,61 @@ tool_bbox_to_cells:
         lsr
         lsr
         sta cur_cr1
+        rts
+
+tool_bbox_apply_symmetry:
+        lda sym_on
+        bne _tbas_go
+        rts
+_tbas_go:
+        lda bx0
+        sta pb_sym_x
+        lda bx0+1
+        sta pb_sym_x+1
+
+        ; mirrored low edge = CANVAS_X1 - current high edge
+        sec
+        lda #<CANVAS_X1
+        sbc bx1
+        sta cbb_v
+        lda #>CANVAS_X1
+        sbc bx1+1
+        sta cbb_v+1
+        lda cbb_v+1
+        cmp bx0+1
+        bcc _tbas_setlo
+        bne _tbas_high
+        lda cbb_v
+        cmp bx0
+        bcs _tbas_high
+_tbas_setlo:
+        lda cbb_v
+        sta bx0
+        lda cbb_v+1
+        sta bx0+1
+
+_tbas_high:
+        ; mirrored high edge = CANVAS_X1 - original low edge
+        sec
+        lda #<CANVAS_X1
+        sbc pb_sym_x
+        sta cbb_v
+        lda #>CANVAS_X1
+        sbc pb_sym_x+1
+        sta cbb_v+1
+        lda bx1+1
+        cmp cbb_v+1
+        bcc _tbas_sethi
+        bne _tbas_done
+        lda bx1
+        cmp cbb_v
+        bcs _tbas_done
+_tbas_sethi:
+        lda cbb_v
+        sta bx1
+        lda cbb_v+1
+        sta bx1+1
+_tbas_done:
         rts
 
 tool_save_cur_cells:
@@ -5158,6 +5232,11 @@ _tesa_show:
         jsr menu_update_title_status
         rts
 
+tool_ellipse_clear_angle:
+        lda #<s_color_mode
+        ldx #>s_color_mode
+        jmp menu_update_title_status
+
 ;---------------------------------------------------------------------------------------
 ; tool_clip_canvas / tool_clip_off - bound plot_pixel to the canvas (16-bit right edge)
 ;---------------------------------------------------------------------------------------
@@ -5187,6 +5266,11 @@ tool_cancel_edit:
         beq _tce_clear
         jsr tool_restore_prev
 _tce_clear:
+        lda ell_state
+        cmp #3
+        bne _tce_clear_state
+        jsr tool_ellipse_clear_angle
+_tce_clear_state:
         jmp tool_clear_edit_state
 
 tool_clear_edit_state:
@@ -5200,6 +5284,7 @@ tool_clear_edit_state:
         sta pg_count
         sta pg_filled_mode
         sta bsr_float_active
+        sta bsr_float_cut
         sta tx_active
         sta stroke_active
         sta air_active
@@ -5260,6 +5345,7 @@ pb_rx:            .byte 0
 pb_ry:            .byte 0
 pb_tmp:           .byte 0
 pb_margin:        .byte 0
+pb_sym_x:         .word 0
 
 cur_cc0:          .byte 0
 cur_cr0:          .byte 0
@@ -5283,7 +5369,8 @@ bsr_h:            .byte 0
 bsr_px:           .word 0
 bsr_py:           .byte 0
 bsr_rows:         .byte 0
-bsr_float_active: .byte 0       ; 1 = cut brush is floating under the cursor until drop
+bsr_float_active: .byte 0       ; 1 = picked-up brush is floating under the cursor until drop
+bsr_float_cut:    .byte 0       ; 1 = floating brush already captured undo before source clear
 
 ab_rng:           .byte $A5     ; airbrush LFSR seed
 ab_dx:            .byte 0

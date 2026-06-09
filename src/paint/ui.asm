@@ -2201,22 +2201,22 @@ ui_title_str:   .text "DeluxePaint65", 0
 
 ; --- 24x16 brush bank preview (3 bytes/row; left byte bit7 = col0) ---
 brush_bank_data:
-        .byte $00, $00, $0E
-        .byte $00, $0E, $1F
-        .byte $01, $1F, $3F
-        .byte $01, $1F, $3F
-        .byte $03, $9F, $3F
-        .byte $21, $1F, $3F
-        .byte $01, $0E, $1F
-        .byte $00, $00, $0E
-        .byte $FC, $00, $00
-        .byte $FC, $7C, $E6
-        .byte $FC, $7C, $E6
-        .byte $FC, $7C, $E0
-        .byte $FC, $7C, $20
-        .byte $FD, $00, $04
-        .byte $04, $00, $10
-        .byte $00, $80, $01
+        .byte $00, $00, $00
+        .byte $00, $38, $F9
+        .byte $02, $7D, $FD
+        .byte $27, $7D, $FD
+        .byte $02, $7D, $FD
+        .byte $00, $38, $F9
+        .byte $00, $00, $01
+        .byte $7C, $F3, $99
+        .byte $7C, $F3, $99
+        .byte $7C, $F0, $01
+        .byte $7C, $00, $01
+        .byte $02, $00, $21
+        .byte $08, $02, $09
+        .byte $02, $02, $21
+        .byte $00, $00, $21
+        .byte $FF, $FF, $FF
 
 ; Brush order: pixel, plus, circle, large circle, large/medium/small/2x2 squares, 3 dots, 4 dots.
 brush_pick_shape:
