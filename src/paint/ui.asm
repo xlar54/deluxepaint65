@@ -796,6 +796,12 @@ _udi_chk_cfreehand4:
         beq _udi_chk_text
         jmp ui_draw_cfreehand_filled_icon
 _udi_chk_text:
+        cpx #TOOL_BRUSHSEL
+        bne _udi_chk_text2
+        lda brushsel_poly_mode
+        beq _udi_chk_text2
+        jmp ui_draw_brushsel_poly_icon
+_udi_chk_text2:
         cpx #TOOL_TEXT
         beq ui_draw_text_icon
         txa
@@ -921,6 +927,54 @@ _udcfi_skip:
         lda ico_row
         cmp #ICON_H
         bne _udcfi_row
+        rts
+
+ui_draw_brushsel_poly_icon:
+        lda #0
+        sta ico_idx
+        sta ico_row
+_udbpi_row:
+        ldx ico_idx
+        lda icon_brushsel_poly_data,x
+        sta ico_hi8
+        inx
+        lda icon_brushsel_poly_data,x
+        sta ico_lo8
+        lda #0
+        sta ico_col
+_udbpi_bit:
+        asl ico_lo8
+        rol ico_hi8
+        bcc _udbpi_skip
+        lda ico_col
+        clc
+        adc #1
+        clc
+        adc ut_cx
+        sta plot_x
+        lda ut_cx+1
+        adc #0
+        sta plot_x+1
+        lda ut_cy
+        clc
+        adc #1
+        clc
+        adc ico_row
+        sta plot_y
+        lda #ICON_COL
+        sta plot_col
+        jsr plot_pixel
+_udbpi_skip:
+        inc ico_col
+        lda ico_col
+        cmp #ICON_W
+        bne _udbpi_bit
+        inc ico_idx
+        inc ico_idx
+        inc ico_row
+        lda ico_row
+        cmp #ICON_H
+        bne _udbpi_row
         rts
 
 ui_draw_rect_outline_icon:
@@ -1705,6 +1759,8 @@ _uhc_seltool:
         jsr ui_tools_all
         rts
 _uhc_storetool:
+        cmp #TOOL_BRUSHSEL
+        beq _uhc_brushsel
         cmp #TOOL_RECT
         beq _uhc_splitshape
         cmp #TOOL_CIRCLE
@@ -1718,6 +1774,23 @@ _uhc_storetool:
         rts
 _uhc_splitshape:
         jsr ui_select_split_shape
+        jsr ui_tools_all
+        rts
+_uhc_brushsel:
+        lda cur_tool
+        cmp #TOOL_BRUSHSEL
+        beq _uhc_brushsel_poly
+        lda #0
+        sta brushsel_poly_mode
+        lda #TOOL_BRUSHSEL
+        sta cur_tool
+        jsr ui_tools_all
+        rts
+_uhc_brushsel_poly:
+        lda #1
+        sta brushsel_poly_mode
+        lda #TOOL_BRUSHSEL
+        sta cur_tool
         jsr ui_tools_all
         rts
 _uhc_grid:
@@ -2218,6 +2291,10 @@ icon_data:
 icon_cfreehand_filled_data:
         .byte $00, $00, $78, $00, $FE, $00, $FF, $80
         .byte $7F, $80, $3F, $00, $1E, $00, $00, $00
+
+icon_brushsel_poly_data:
+        .byte $00, $00, $CC, $C0, $1E, $00, $7F, $80
+        .byte $7F, $80, $7F, $80, $1E, $00, $CC, $C0
 
 icon_rect_outline_data:
         .byte $00, $00, $7F, $80, $40, $80, $40, $80

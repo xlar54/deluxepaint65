@@ -197,6 +197,10 @@ _pus_chk_air:
         beq _pus_crosshair
         cmp #TOOL_POLYGON
         beq _pus_crosshair
+        cmp #TOOL_BRUSHSEL
+        bne _pus_plain_arrow
+        lda brushsel_poly_mode
+        bne _pus_crosshair
         bra _pus_plain_arrow
 _pus_fill:
         jmp pointer_set_fill

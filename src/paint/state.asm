@@ -85,6 +85,7 @@ paint_state_init:
         sta brush_shape
         sta custom_brush_valid
         sta cfreehand_fill
+        sta brushsel_poly_mode
         lda #1                  ; default grid spacing index = 8x8
         sta grid_spacing_idx
         jsr grid_load_spacing
@@ -148,6 +149,7 @@ custom_brush_hx: .word 0        ; handle offset X (default centre)
 custom_brush_hy: .byte 0        ; handle offset Y (default centre)
 custom_brush_trans: .byte 0     ; transparent colour latched at pickup time
 cfreehand_fill: .byte 0         ; 0=continuous freehand, 1=filled freehand shape
+brushsel_poly_mode: .byte 0     ; 1=polygonal brush selector until another tool is chosen
 draw_color:     .byte 1         ; colour the active draw uses (fg or bg)
 sym_on:         .byte 0         ; symmetry mode: mirror drawing across the vertical centre
 grid_on:        .byte 0         ; grid mode toggle

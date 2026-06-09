@@ -1317,6 +1317,10 @@ _tpg_draw:
 
 ;--- brush selector: drag a rectangle to capture a custom brush ---
 th_brushsel:
+        lda brushsel_poly_mode
+        beq _thb_rect
+        jmp th_brushpoly
+_thb_rect:
         lda tool_drag_active
         bne _thb_active
 
@@ -1344,6 +1348,89 @@ _thb_preview:
         jmp tool_brushsel_preview
 _thb_done:
         jmp tool_brushsel_idle
+
+;--- polygonal brush selector: click vertices like Polygon; Space closes selection ---
+th_brushpoly:
+        lda tool_drag_active
+        bne _thbp_active
+
+        lda mouse_left_click
+        beq _thbp_chkr
+        jsr tool_in_canvas
+        bcc _thbp_done
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        jmp tool_brushpoly_begin
+_thbp_chkr:
+        lda mouse_right_click
+        beq _thbp_done
+        jsr tool_in_canvas
+        bcc _thbp_done
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+        jmp tool_brushpoly_begin
+_thbp_done:
+        rts
+
+_thbp_active:
+        jsr tool_clip_canvas
+        lda tool_has_prev
+        beq _thbp_clean
+        jsr tool_restore_prev
+_thbp_clean:
+        jsr tool_clamp_cursor
+
+        lda KEY_ASCII
+        beq _thbp_mouse
+        cmp #$1B                ; ESC cancels the in-progress polygon selector
+        beq _thbp_cancel_key
+        cmp #$20                ; SPACE closes back to origin and captures
+        beq _thbp_space_key
+        cmp #$A0
+        bne _thbp_mouse
+_thbp_space_key:
+        lda #0
+        sta KEY_ASCII
+        lda pg_count
+        cmp #3
+        bcc _thbp_draw
+        jmp tool_brushpoly_commit
+_thbp_cancel_key:
+        lda #0
+        sta KEY_ASCII
+        jmp tool_polygon_cancel
+
+_thbp_mouse:
+        lda mouse_left_click
+        ora mouse_right_click
+        beq _thbp_draw
+        jsr tool_in_canvas
+        bcc _thbp_draw
+        jsr tool_clamp_cursor
+        lda pg_count
+        cmp #3
+        bcc _thbp_add
+        jsr tool_polygon_at_origin
+        bcs _thbp_commit
+_thbp_add:
+        lda pg_count
+        cmp #32
+        bcs _thbp_commit
+        jsr tool_polygon_add_cur
+        bra _thbp_draw
+_thbp_commit:
+        lda pg_count
+        cmp #3
+        bcc _thbp_draw
+        jmp tool_brushpoly_commit
+
+_thbp_draw:
+        jsr tool_polygon_calc_cells
+        jsr tool_brushpoly_draw_preview
+        jsr tool_save_cur_cells
+        lda #1
+        sta tool_has_prev
+        jmp tool_clip_off
 
 ;--- curve: 3 clicks (p0, p1, then move-to-bend + click commits); preview between ---
 th_curve:
@@ -2911,6 +2998,29 @@ tool_polygon_add_cur:
         inc pg_count
         rts
 
+tool_brushpoly_begin:
+        lda tool_has_prev
+        beq _tbpb_clean
+        jsr tool_restore_prev
+        lda #0
+        sta tool_has_prev
+_tbpb_clean:
+        jsr tool_clamp_cursor
+        lda cur_cx
+        sta anchor_x
+        sta poly_vx
+        lda cur_cx+1
+        sta anchor_x+1
+        sta poly_vx+1
+        lda cur_cy
+        sta anchor_y
+        sta poly_vy
+        lda #1
+        sta tool_drag_active
+        sta pg_count
+        sta draw_color
+        jmp tool_snapshot_page
+
 tool_polygon_at_origin:
         jsr tool_calc_dxdy
         lda tool_adx+1
@@ -3041,6 +3151,78 @@ _tpdp_rubber:
         lda cur_cy
         sta line_y1
         jmp tool_spaced_line
+
+tool_brushpoly_draw_preview:
+        lda #1
+        sta line_col
+
+        lda pg_count
+        cmp #2
+        bcc _tbpdp_rubber
+
+        lda #0
+        sta pg_i
+_tbpdp_loop:
+        lda pg_i
+        clc
+        adc #1
+        cmp pg_count
+        bcs _tbpdp_rubber
+        sta pg_j
+
+        ldx pg_i
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta line_x0
+        lda poly_vx+1,x
+        sta line_x0+1
+        ldx pg_i
+        lda poly_vy,x
+        sta line_y0
+
+        ldx pg_j
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta line_x1
+        lda poly_vx+1,x
+        sta line_x1+1
+        ldx pg_j
+        lda poly_vy,x
+        sta line_y1
+        jsr draw_line
+
+        inc pg_i
+        bra _tbpdp_loop
+
+_tbpdp_rubber:
+        lda pg_count
+        sec
+        sbc #1
+        sta pg_i
+
+        ldx pg_i
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta line_x0
+        lda poly_vx+1,x
+        sta line_x0+1
+        ldx pg_i
+        lda poly_vy,x
+        sta line_y0
+
+        lda cur_cx
+        sta line_x1
+        lda cur_cx+1
+        sta line_x1+1
+        lda cur_cy
+        sta line_y1
+        jmp draw_line
 
 tool_polygon_calc_cells:
         lda poly_vx
@@ -3245,6 +3427,11 @@ tool_brushsel_draw_crosshair:
 
 tool_brushsel_capture:
         jsr tool_brushsel_bounds
+        jsr tool_brushsel_prepare_custom
+        jsr tool_brushsel_copy_pixels
+        jmp tool_brushsel_mark_valid
+
+tool_brushsel_prepare_custom:
         lda bsr_w
         sta custom_brush_w
         lda bsr_w+1
@@ -3263,7 +3450,9 @@ tool_brushsel_capture:
         lda custom_brush_h
         lsr
         sta custom_brush_hy
+        rts
 
+tool_brushsel_copy_pixels:
         jsr cb_set_ptr
         lda bsr_h
         sta bsr_rows
@@ -3297,7 +3486,9 @@ _tbcap_col:
         inc bsr_py
         dec bsr_rows
         bne _tbcap_row
+        rts
 
+tool_brushsel_mark_valid:
         lda #1
         sta custom_brush_valid
         lda #BRUSH_CUSTOM
@@ -3323,6 +3514,201 @@ tool_brushsel_lift_rect:
         sta rect_grad
         sec
         jmp draw_rect
+
+tool_brushpoly_commit:
+        lda pg_count
+        cmp #3
+        bcs _tbpc_go
+        jmp tool_polygon_cancel
+_tbpc_go:
+        jsr tool_brushpoly_capture
+
+        lda tool_btn
+        cmp #MOUSE_BUTTON_RIGHT
+        bne _tbpc_finish
+        jsr undo_capture
+        jsr tool_brushpoly_lift
+        jsr tool_snapshot_page
+        lda #1
+        sta bsr_float_active
+
+_tbpc_finish:
+        lda #0
+        sta tool_drag_active
+        sta tool_has_prev
+        sta pg_count
+        sta brushsel_poly_mode
+        jsr tool_clip_off
+        lda #TOOL_DFREEHAND
+        sta cur_tool
+        jsr ui_tools_all
+        jmp ui_brush_bank
+
+tool_brushpoly_capture:
+        jsr tool_brushpoly_bounds
+        jsr tool_brushsel_prepare_custom
+        jsr tool_brushsel_copy_pixels
+        jsr tool_brushpoly_apply_mask
+        jsr tool_brushpoly_restore_snapshot
+        jmp tool_brushsel_mark_valid
+
+tool_brushpoly_bounds:
+        lda poly_vx
+        sta bx0
+        sta bx1
+        lda poly_vx+1
+        sta bx0+1
+        sta bx1+1
+        lda poly_vy
+        sta by0
+        sta by1
+
+        lda #1
+        sta pg_i
+_tbpb_loop:
+        lda pg_i
+        cmp pg_count
+        bcs _tbpb_store
+        ldx pg_i
+        txa
+        asl
+        tax
+        lda poly_vx,x
+        sta cbb_v
+        lda poly_vx+1,x
+        sta cbb_v+1
+        jsr cbb_fold
+        ldx pg_i
+        lda poly_vy,x
+        jsr cbb_foldy
+        inc pg_i
+        bra _tbpb_loop
+_tbpb_store:
+        lda bx0
+        sta bsr_x0
+        lda bx0+1
+        sta bsr_x0+1
+        lda bx1
+        sta bsr_x1
+        lda bx1+1
+        sta bsr_x1+1
+        lda by0
+        sta bsr_y0
+        lda by1
+        sta bsr_y1
+        sec
+        lda bsr_x1
+        sbc bsr_x0
+        sta bsr_w
+        lda bsr_x1+1
+        sbc bsr_x0+1
+        sta bsr_w+1
+        inc bsr_w
+        bne +
+        inc bsr_w+1
++       sec
+        lda bsr_y1
+        sbc bsr_y0
+        clc
+        adc #1
+        sta bsr_h
+        rts
+
+tool_brushpoly_apply_mask:
+        lda bsr_x0
+        sta rect_x
+        lda bsr_x0+1
+        sta rect_x+1
+        lda bsr_y0
+        sta rect_y
+        lda bsr_w
+        sta rect_w
+        lda bsr_w+1
+        sta rect_w+1
+        lda bsr_h
+        sta rect_h
+        lda #0
+        sta rect_col
+        sta rect_grad
+        sec
+        jsr draw_rect
+
+        lda pg_count
+        sta poly_sides
+        lda #1
+        sta poly_col
+        lda #0
+        sta poly_grad
+        sec
+        jsr draw_polygon_vertices
+
+        jsr cb_set_ptr
+        lda bsr_h
+        sta bsr_rows
+        lda bsr_y0
+        sta bsr_py
+_tbpam_row:
+        lda bsr_x0
+        sta bsr_px
+        lda bsr_x0+1
+        sta bsr_px+1
+        lda bsr_w
+        sta cb_cols
+        lda bsr_w+1
+        sta cb_cols+1
+_tbpam_col:
+        lda bsr_px
+        sta plot_x
+        lda bsr_px+1
+        sta plot_x+1
+        lda bsr_py
+        sta plot_y
+        jsr canvas_get_pixel
+        cmp #1
+        beq _tbpam_keep
+        lda custom_brush_trans
+        ldz #0
+        sta [CB_PTR],z
+_tbpam_keep:
+        jsr cb_ptr_inc
+        inc bsr_px
+        bne +
+        inc bsr_px+1
++       jsr cb_dec_cols
+        bne _tbpam_col
+        inc bsr_py
+        dec bsr_rows
+        bne _tbpam_row
+        rts
+
+tool_brushpoly_restore_snapshot:
+        lda #<SNAPSHOT_BASE
+        sta cv_copy_src
+        lda #>SNAPSHOT_BASE
+        sta cv_copy_src+1
+        lda #`SNAPSHOT_BASE
+        sta cv_copy_src+2
+        lda #0
+        sta cv_copy_src_mb
+        lda #<CHAR_DATA
+        sta cv_copy_dst
+        lda #>CHAR_DATA
+        sta cv_copy_dst+1
+        lda #`CHAR_DATA
+        sta cv_copy_dst+2
+        lda #0
+        sta cv_copy_dst_mb
+        jmp canvas_copy_page
+
+tool_brushpoly_lift:
+        lda pg_count
+        sta poly_sides
+        lda cur_bg
+        sta poly_col
+        lda #0
+        sta poly_grad
+        sec
+        jmp draw_polygon_vertices
 
 tool_brush_float_handle:
         jsr tool_in_canvas
@@ -4819,6 +5205,7 @@ tool_clear_edit_state:
         sta air_active
         sta air_size_active
         sta ell_state
+        sta brushsel_poly_mode
         rts
 
 ;---------------------------------------------------------------------------------------
