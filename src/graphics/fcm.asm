@@ -295,7 +295,7 @@ init_palette:
         rts
 
 ;---------------------------------------------------------------------------------------
-; restore_default_palette - Restore default C64/MEGA65 16-color palette
+; restore_default_palette - Restore default C64/MEGA65 colours plus a 48-colour ramp.
 ;---------------------------------------------------------------------------------------
 restore_default_palette:
         ldx #0
@@ -312,6 +312,42 @@ _ssm_rp_loop:
         inx
         cpx #16
         bne _ssm_rp_loop
+        lda #16
+        sta _ssm_rp_idx
+        lda #0
+        sta _ssm_rp_ramp
+_ssm_rp_ramp_loop:
+        lda _ssm_rp_ramp
+        and #3
+        tax
+        lda _ssm_rp_level4,x
+        tax
+
+        lda _ssm_rp_ramp
+        lsr
+        lsr
+        and #3
+        tay
+        lda _ssm_rp_level4,y
+        sta _ssm_rp_g
+
+        lda _ssm_rp_ramp
+        lsr
+        lsr
+        lsr
+        lsr
+        tay
+        lda _ssm_rp_level3,y
+        taz
+
+        ldy _ssm_rp_g
+        lda _ssm_rp_idx
+        jsr set_palette_color
+        inc _ssm_rp_idx
+        inc _ssm_rp_ramp
+        lda _ssm_rp_ramp
+        cmp #48
+        bne _ssm_rp_ramp_loop
         rts
 
 _ssm_rp_defaults:
@@ -324,6 +360,11 @@ _ssm_rp_defaults:
         ; Blue channel
         .byte $00,$0F,$00,$0F,$0F,$00,$0F,$00
         .byte $00,$00,$07,$05,$08,$09,$0F,$0B
+_ssm_rp_level4: .byte $00,$05,$0A,$0F
+_ssm_rp_level3: .byte $00,$08,$0F
+_ssm_rp_idx:    .byte 0
+_ssm_rp_ramp:   .byte 0
+_ssm_rp_g:      .byte 0
 
 ;=======================================================================================
 ; set_palette_color - Set a single palette entry to an RGB color

@@ -1,7 +1,7 @@
 ;=======================================================================================
 ; paint/ui.asm - DeluxePaint IV style chrome: title bar, narrow (24px) right toolbar
 ; with brush bank, 12x10 beveled tool buttons, UNDO/CLR actions, FG/BG colour
-; indicator, and a 2x8 palette - all stacked in the 24px column.
+; indicator, and a 4x16 palette - all stacked in the 24px column.
 ;
 ; Buttons are raised (white top/left bevel, black bottom/right); the selected tool's
 ; button is drawn pressed (inverted bevel). Icons are 10x8 (button interior).
@@ -1436,7 +1436,7 @@ _udai_skip:
         rts
 
 ;---------------------------------------------------------------------------------------
-; ui_colorind - FG/BG colour indicator (BG behind, FG in front)
+; ui_colorind - FG/BG colour indicator (BG surrounds centred FG swatch)
 ;---------------------------------------------------------------------------------------
 ui_colorind:
         lda #<COLIND_BG_X
@@ -1445,11 +1445,11 @@ ui_colorind:
         sta rect_x+1
         lda #COLIND_BG_Y
         sta rect_y
-        lda #COLIND_RW
+        lda #COLIND_BG_W
         sta rect_w
         lda #0
         sta rect_w+1
-        lda #COLIND_RH
+        lda #COLIND_BG_H
         sta rect_h
         lda cur_bg
         sta rect_col
@@ -1464,11 +1464,11 @@ ui_colorind:
         sta rect_x+1
         lda #COLIND_FG_Y
         sta rect_y
-        lda #COLIND_RW
+        lda #COLIND_FG_W
         sta rect_w
         lda #0
         sta rect_w+1
-        lda #COLIND_RH
+        lda #COLIND_FG_H
         sta rect_h
         lda cur_fg
         sta rect_col
@@ -1506,19 +1506,20 @@ ui_buttons:
         jmp ui_draw_action_icon
 
 ;---------------------------------------------------------------------------------------
-; ui_palette - 16 swatches, 2 cols x 8 rows
+; ui_palette - 64 swatches, 4 cols x 16 rows
 ;---------------------------------------------------------------------------------------
 ui_palette:
         ldx #0
 _up:    stx up_i
-        ; x = PAL_X + (i & 1) * PAL_SW_W
+        ; x = PAL_X + (i & 3) * PAL_SW_W
         txa
-        and #1
-        beq _up_c0
-        lda #PAL_SW_W
-        bra _up_xset
-_up_c0:
-        lda #0
+        and #3
+        sta up_row
+        asl
+        sta ui_cf_sum
+        asl
+        clc
+        adc ui_cf_sum
 _up_xset:
         clc
         adc #<PAL_X
@@ -1526,14 +1527,12 @@ _up_xset:
         lda #0
         adc #>PAL_X
         sta rect_x+1
-        ; y = PAL_Y + (i>>1)*PAL_SW_H   (PAL_SW_H = 6)
+        ; y = PAL_Y + (i>>2)*PAL_SW_H   (PAL_SW_H = 4)
         lda up_i
         lsr
-        sta up_row              ; row
-        asl                     ; 2*row
-        clc
-        adc up_row              ; 3*row
-        asl                     ; 6*row
+        lsr
+        asl
+        asl
         clc
         adc #PAL_Y
         sta rect_y
@@ -1661,32 +1660,85 @@ ui_colorpick_sample:
         pla
         rts
 
-; Carry set if the mouse is over the overlapping FG/BG colour indicator.
+; Carry set if the mouse is over the FG/BG colour indicator.
 ui_colorind_hit:
         lda mouse_x+1
-        cmp #>COLIND_FG_X
+        cmp #>COLIND_BG_X
         bcc _ucih_no
         bne _ucih_chk_end
         lda mouse_x
-        cmp #<COLIND_FG_X
+        cmp #<COLIND_BG_X
         bcc _ucih_no
 _ucih_chk_end:
         lda mouse_x+1
-        cmp #>(COLIND_BG_X + COLIND_RW)
+        cmp #>(COLIND_BG_X + COLIND_BG_W)
         bcc _ucih_y
         bne _ucih_no
         lda mouse_x
-        cmp #<(COLIND_BG_X + COLIND_RW)
+        cmp #<(COLIND_BG_X + COLIND_BG_W)
         bcs _ucih_no
 _ucih_y:
         lda mouse_y
-        cmp #COLIND_FG_Y
+        cmp #COLIND_BG_Y
         bcc _ucih_no
-        cmp #(COLIND_BG_Y + COLIND_RH)
+        cmp #(COLIND_BG_Y + COLIND_BG_H)
         bcs _ucih_no
         sec
         rts
 _ucih_no:
+        clc
+        rts
+
+; Carry set if the mouse is over a palette swatch; A = palette index 0..63.
+ui_palette_hit:
+        lda mouse_y
+        cmp #PAL_Y
+        bcc _uph_no
+        cmp #(PAL_Y + PAL_ROWS * PAL_SW_H)
+        bcs _uph_no
+        sec
+        sbc #PAL_Y
+        ldx #0
+_uph_ydiv:
+        cmp #PAL_SW_H
+        bcc _uph_row
+        sec
+        sbc #PAL_SW_H
+        inx
+        bra _uph_ydiv
+_uph_row:
+        txa
+        asl
+        asl
+        sta uhc_tmp             ; row * 4
+
+        lda mouse_x+1
+        cmp #>PAL_X
+        bne _uph_no
+        lda mouse_x
+        cmp #<PAL_X
+        bcc _uph_no
+        cmp #<(PAL_X + PAL_COLS * PAL_SW_W)
+        bcs _uph_no
+        sec
+        sbc #<PAL_X
+        ldx #0
+_uph_xdiv:
+        cmp #PAL_SW_W
+        bcc _uph_col
+        sec
+        sbc #PAL_SW_W
+        inx
+        bra _uph_xdiv
+_uph_col:
+        txa
+        clc
+        adc uhc_tmp
+        cmp #PAL_COUNT
+        bcs _uph_no
+        sec
+        rts
+_uph_no:
         clc
         rts
 
@@ -1840,39 +1892,9 @@ _uhc_pal:
         jmp ui_colorpick_enter
 _uhc_pal_swatches:
         ; --- palette ---
-        lda mouse_y
-        cmp #PAL_Y
+        jsr ui_palette_hit
         bcc _uhc_done
-        cmp #(PAL_Y + PAL_ROWS * PAL_SW_H)
-        bcs _uhc_done
-        sec
-        sbc #PAL_Y
-        ldx #0
-_uhc_pdiv:
-        cmp #PAL_SW_H
-        bcc _uhc_pdone
-        sec
-        sbc #PAL_SW_H
-        inx
-        bra _uhc_pdiv
-_uhc_pdone:
-        txa
-        asl                     ; row*2
         sta uhc_tmp
-        ; column: x >= PAL_X + PAL_SW_W ?
-        lda mouse_x+1
-        cmp #>(PAL_X + PAL_SW_W)
-        bcc _uhc_pcol0
-        bne _uhc_pcol1
-        lda mouse_x
-        cmp #<(PAL_X + PAL_SW_W)
-        bcc _uhc_pcol0
-_uhc_pcol1:
-        inc uhc_tmp
-_uhc_pcol0:
-        lda uhc_tmp
-        cmp #PAL_COUNT
-        bcs _uhc_done
         jsr tool_cancel_edit
         lda uhc_tmp
         sta cur_fg
@@ -2156,38 +2178,9 @@ _uhr_pal:
         bcc _uhr_pal_swatches
         jmp ui_colorpick_enter
 _uhr_pal_swatches:
-        lda mouse_y
-        cmp #PAL_Y
+        jsr ui_palette_hit
         bcc _uhr_done
-        cmp #(PAL_Y + PAL_ROWS * PAL_SW_H)
-        bcs _uhr_done
-        sec
-        sbc #PAL_Y
-        ldx #0
-_uhr_pdiv:
-        cmp #PAL_SW_H
-        bcc _uhr_pdone
-        sec
-        sbc #PAL_SW_H
-        inx
-        bra _uhr_pdiv
-_uhr_pdone:
-        txa
-        asl
         sta uhc_tmp
-        lda mouse_x+1
-        cmp #>(PAL_X + PAL_SW_W)
-        bcc _uhr_pcol0
-        bne _uhr_pcol1
-        lda mouse_x
-        cmp #<(PAL_X + PAL_SW_W)
-        bcc _uhr_pcol0
-_uhr_pcol1:
-        inc uhc_tmp
-_uhr_pcol0:
-        lda uhc_tmp
-        cmp #PAL_COUNT
-        bcs _uhr_done
         jsr tool_cancel_edit
         lda uhc_tmp
         sta cur_bg

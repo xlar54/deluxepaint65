@@ -73,19 +73,21 @@ ACTION_UNDO_X       = TOOL_COL0_X
 ACTION_CLR_X        = TOOL_COL1_X
 ACTION_BOTTOM       = ACTION_ROW_Y + ACTION_BUTTON_H
 
-; --- FG/BG colour indicator (two overlapping squares, below the tools/actions) ---
-COLIND_FG_X         = TOOLBOX_X + 1             ; 297
-COLIND_FG_Y         = ACTION_BOTTOM + 2         ; 118
-COLIND_BG_X         = TOOLBOX_X + 10            ; 306
-COLIND_BG_Y         = COLIND_FG_Y + 7
-COLIND_RW           = 12
-COLIND_RH           = 12
+; --- FG/BG colour indicator: 24x10 block, BG outside with centred FG swatch ---
+COLIND_BG_X         = TOOLBOX_X
+COLIND_BG_Y         = ACTION_BOTTOM
+COLIND_BG_W         = TOOLBOX_W
+COLIND_BG_H         = 10
+COLIND_FG_W         = 12
+COLIND_FG_H         = 6
+COLIND_FG_X         = TOOLBOX_X + 6
+COLIND_FG_Y         = COLIND_BG_Y + 2
 
-; --- Palette swatches (16 colours, 2 cols x 8 rows) ---
+; --- Palette swatches (64 colours, 4 cols x 16 rows) ---
 PAL_X               = TOOLBOX_X
-PAL_Y               = 150
-PAL_COLS            = 2
-PAL_ROWS            = 8
-PAL_SW_W            = 12
-PAL_SW_H            = 6
-PAL_COUNT           = 16
+PAL_Y               = COLIND_BG_Y + COLIND_BG_H
+PAL_COLS            = 4
+PAL_ROWS            = 16
+PAL_SW_W            = 6
+PAL_SW_H            = 4
+PAL_COUNT           = 64
