@@ -1,10 +1,29 @@
 ;=======================================================================================
-; paint/overlays.asm - Resident overlay invokers.
+; paint/overlays.asm - Resident overlay invokers + persistent-mode manager.
 ;
 ; Overlays are boot-loaded into Attic slots by paint/assets.asm. Invokers DMA the chosen
-; 4KB slot into the shared $A000 window and tail-jump into it. The overlay returns with
-; RTS to the invoker's caller.
+; 4KB slot into the shared $A000 MODAL window and tail-jump into it. The overlay returns
+; with RTS to the invoker's caller.
+;
+; The $B000 MODE window (OVR_MODE_WINDOW_*) is reserved for one persistent paint mode
+; (magnify; later stencil/perspective). Modal overlays at $A000 never touch it. The one
+; exception is the 8KB file requester, which spans $A000-$BFFF: its invoker first calls
+; mode_leave_active so no mode depends on $B000 while it runs.
 ;=======================================================================================
+
+;---------------------------------------------------------------------------------------
+; mode_leave_active - deactivate any persistent paint mode before something claims
+; memory the mode depends on (today: ovr-file spanning the $B000 mode window).
+; Mode activity is derived from each mode's own state flag - single source of truth,
+; no duplicate active-mode byte to fall out of sync. Extend as new modes arrive.
+;---------------------------------------------------------------------------------------
+mode_leave_active:
+        lda mag_on              ; magnify (the only persistent mode today)
+        ora mag_pick
+        beq _mla_done
+        jsr mag_leave
+_mla_done:
+        rts
 
 ;---------------------------------------------------------------------------------------
 ; ovr_about_invoke - open the About requester overlay if the asset loaded.
@@ -173,6 +192,10 @@ ovr_file_invoke:
         lda asset_ovr_file_ready
         beq _ofi_done
 
+        ; This 8KB overlay owns $A000-$BFFF, including the $B000 mode window -
+        ; deactivate any persistent mode (e.g. magnify) before loading it.
+        jsr mode_leave_active
+
         lda #$00
         sta $D707
         .byte $80, ATTIC_OVR_FILE_MB
@@ -189,6 +212,34 @@ ovr_file_invoke:
 
         jmp OVR_WINDOW_ADDR
 _ofi_done:
+        rts
+
+;---------------------------------------------------------------------------------------
+; ovr_menu_invoke - open the pull-down menu overlay. mu_idx = menu index (set by
+; menu_bar_click before calling). Returns A = chosen CMD_* id (CMD_NONE if the
+; asset is missing or the menu was dismissed).
+;---------------------------------------------------------------------------------------
+ovr_menu_invoke:
+        lda asset_ovr_menu_ready
+        beq _omi_missing
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_MENU_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_MENU_ADDR
+        .byte ATTIC_OVR_MENU_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR     ; entry +0: menu_open -> A = command id
+_omi_missing:
+        lda #CMD_NONE
         rts
 
 ;---------------------------------------------------------------------------------------

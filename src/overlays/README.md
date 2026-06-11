@@ -1,8 +1,25 @@
 # Paint Overlays
 
-This folder is for DeluxePaint 65 modal overlays that run in the shared
-`$A000-$AFFF` resident overlay window, following the `src/simcity/overlays/`
-pattern.
+This folder is for DeluxePaint 65 overlays, following the
+`src/simcity/overlays/` pattern. There are **two overlay windows** with
+different lifetime classes:
+
+- `$A000-$AFFF` **modal window** (`OVR_WINDOW_*`): call -> run -> RTS -> forget.
+  Requesters, workers, and menus live here. One modal overlay at a time.
+- `$B000-$BFFF` **mode window** (`OVR_MODE_WINDOW_*`): reserved for ONE
+  persistent paint mode (magnify; later stencil/perspective). A mode overlay is
+  loaded when its mode toggles on and stays in the window for the whole mode
+  session - modal overlays at `$A000` may run while the mode is active (e.g.
+  flood fill inside magnify) without clobbering it.
+
+Mode-window rules:
+- Nothing but the active mode overlay occupies `$B000-$BFFF`. The single
+  exception is the 8KB `ovr-file` (spans `$A000-$BFFF`); its invoker calls
+  `mode_leave_active` first so no mode depends on the window while it runs.
+- All mode STATE lives resident (overlay RAM is reset on every re-DMA); the
+  overlay holds only code and constant data.
+- Mode overlays begin with a fixed entry table (`jmp` vectors at the window
+  base) so resident code calls fixed offsets, never overlay-internal labels.
 
 Each overlay is assembled as its own PRG with:
 
@@ -31,6 +48,8 @@ Rules:
   then call `modal_restore_under`.
 
 Current overlays include `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-quit`,
-`ovr-flip`, `ovr-notimpl`, `ovr-spacing`, and the non-modal `ovr-flood` worker. Planned paint overlay
-candidates include brush modes, stencil/range tools, text options, and larger
-tool configuration panels.
+`ovr-flip`, `ovr-notimpl`, `ovr-spacing`, `ovr-menu` (the pull-down menu
+panels), and the non-modal `ovr-flood` worker. Planned paint overlay
+candidates include the magnify mode overlay (first tenant of the `$B000` mode
+window), brush modes, stencil/range tools, text options, and larger tool
+configuration panels.

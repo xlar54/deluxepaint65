@@ -85,10 +85,19 @@ _abl_spacing:
         bcs _abl_spacing_failed
         lda #1
         sta asset_ovr_spacing_ready
-        rts
+        bra _abl_menu
 _abl_spacing_failed:
         lda #0
         sta asset_ovr_spacing_ready
+_abl_menu:
+        jsr asset_load_ovr_menu
+        bcs _abl_menu_failed
+        lda #1
+        sta asset_ovr_menu_ready
+        rts
+_abl_menu_failed:
+        lda #0
+        sta asset_ovr_menu_ready
         rts
 
 asset_load_uifont:
@@ -280,6 +289,27 @@ asset_load_ovr_spacing:
         sta asset_dst_mb
         jmp asset_load_to_attic
 
+asset_load_ovr_menu:
+        lda #<ovr_menu_name
+        sta asset_name_ptr
+        lda #>ovr_menu_name
+        sta asset_name_ptr+1
+        lda #ovr_menu_name_end - ovr_menu_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_MENU_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_MENU_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_MENU_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_MENU_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
 ;---------------------------------------------------------------------------------------
 ; asset_load_to_attic
 ;
@@ -383,6 +413,10 @@ ovr_spacing_name:
         .text "ovr-spacing"
 ovr_spacing_name_end:
 
+ovr_menu_name:
+        .text "ovr-menu"
+ovr_menu_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -399,3 +433,4 @@ asset_ovr_quit_ready:   .byte 0
 asset_ovr_flip_ready:   .byte 0
 asset_ovr_notimpl_ready: .byte 0
 asset_ovr_spacing_ready: .byte 0
+asset_ovr_menu_ready:   .byte 0

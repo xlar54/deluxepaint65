@@ -16,6 +16,7 @@ if exist target\ovr-quit del /q target\ovr-quit
 if exist target\ovr-flip del /q target\ovr-flip
 if exist target\ovr-notimpl del /q target\ovr-notimpl
 if exist target\ovr-spacing del /q target\ovr-spacing
+if exist target\ovr-menu del /q target\ovr-menu
 
 if not exist 64tass.exe (
     echo 64tass.exe not found in repo root.
@@ -52,6 +53,9 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-spacing.asm -l target\ovr-spacing.lbl -L target\ovr-spacing.lst -o target\ovr-spacing
 if errorlevel 1 exit /b 1
 
+64tass.exe --cbm-prg -a src\overlays\ovr-menu.asm -l target\ovr-menu.lbl -L target\ovr-menu.lst -o target\ovr-menu
+if errorlevel 1 exit /b 1
+
 pushd target || exit /b 1
 if not exist deluxepaint65.d81 (
     c1541.exe -format "deluxepaint65,01" d81 deluxepaint65.d81
@@ -61,7 +65,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu
 if errorlevel 1 (
     popd
     exit /b 1

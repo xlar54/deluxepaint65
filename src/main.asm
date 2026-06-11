@@ -6,9 +6,15 @@
 ; MEMORY MAP (overlay-ready; see README / ARCHITECTURE):
 ;   $2001-$9FFF  Resident program: this file + paint modules + graphics library.
 ;                MUST stay below the overlay window -- guarded by .cerror at EOF.
-;   $A000-$AFFF  OVERLAY WINDOW (OVR_WINDOW_*). One 4KB overlay at a time is DMA'd
-;                here from its Attic slot and JMP'd into; it runs modal and RTSes
-;                back. File requester is the lone 8KB overlay and uses $A000-$BFFF.
+;   $A000-$AFFF  MODAL OVERLAY WINDOW (OVR_WINDOW_*). One 4KB overlay at a time is
+;                DMA'd here from its Attic slot and JMP'd into; it runs modal
+;                (call -> return) and RTSes back. Requesters, workers, menus.
+;   $B000-$BFFF  MODE OVERLAY WINDOW (OVR_MODE_WINDOW_*). Reserved for ONE persistent
+;                paint mode (magnify; later stencil/perspective). A mode overlay stays
+;                loaded while its mode is active, so modal overlays at $A000 can run
+;                (e.g. flood fill inside magnify) without clobbering it. EXCEPTION:
+;                the 8KB file requester spans $A000-$BFFF; its invoker deactivates any
+;                active mode first (mode_leave_active).
 ;                Resident code is guarded so it never grows into $A000.
 ;   $10000-$11FFF RESERVED: C65 KERNAL DOS variables (clobbered by disk I/O) - DO NOT USE.
 ;   $12000       Screen RAM (char-code map for FCM bitmap mode); ends ~$13574 (80-col).
@@ -157,6 +163,10 @@ ATTIC_OVR_SPACING_MB    = $80
 ATTIC_OVR_SPACING_BANK  = $04
 ATTIC_OVR_SPACING_ADDR  = $8000
 ATTIC_OVR_SPACING_PHYS  = $8048000
+ATTIC_OVR_MENU_MB       = $80
+ATTIC_OVR_MENU_BANK     = $04
+ATTIC_OVR_MENU_ADDR     = $9000
+ATTIC_OVR_MENU_PHYS     = $8049000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
@@ -168,10 +178,14 @@ MODE_BITMAP80   = 4
 ; Overlay window + Attic slots (reserved now; populated as overlays are added)
 ;=======================================================================================
 OVR_WINDOW_ADDR         = $A000
-OVR_WINDOW_SIZE         = $1000         ; 4 KB CPU window shared by every overlay
+OVR_WINDOW_SIZE         = $1000         ; 4 KB MODAL window shared by call-return overlays
 OVR_ASSET_SIZE          = OVR_WINDOW_SIZE
 OVR_FILE_WINDOW_SIZE    = $2000         ; 8 KB CPU window used only by ovr-file
 OVR_FILE_ASSET_SIZE     = OVR_FILE_WINDOW_SIZE
+OVR_MODE_WINDOW_ADDR    = $B000         ; 4 KB MODE window: one persistent paint mode
+OVR_MODE_WINDOW_SIZE    = $1000         ; (magnify; later stencil/perspective). Only
+                                        ; ovr-file may trespass here, after
+                                        ; mode_leave_active deactivates the mode.
 
 ; Screen geometry (DeluxePaint IV layout) lives in paint/layout.asm, included
 ; with the paint modules below.

@@ -46,30 +46,10 @@ ui_titlebar:
         jmp menu_bar_show_title          ; default: title/status (hover reveals menus)
 
 ;---------------------------------------------------------------------------------------
-; ui_draw_title_text - draw the title/status strip with a resident bitmap UI font.
-;
-; DeluxePaint IV uses this strip as the Title Bar most of the time (program name,
-; current brush mode, and optional feedback such as coordinates/fill/angles). Holding
-; the menu button over it replaces the text with the Menu Bar. Because this text must
-; change dynamically, keep it as a reusable bitmap string renderer rather than writing
-; characters into the FCM screen-code map.
+; UI text is rendered from the boot-loaded Attic font; the menu bar
+; (menu_bar_show_title / menu_bar_show_menus) owns the title strip.
 ;---------------------------------------------------------------------------------------
 UI_FONT_PTR = $F4               ; 4-byte Attic glyph pointer used while drawing UI text
-
-ui_draw_title_text:
-        lda #<ui_title_str
-        sta $FA
-        lda #>ui_title_str
-        sta $FB
-        lda #2
-        sta ui_txt_x
-        lda #0
-        sta ui_txt_x+1
-        lda #1
-        sta ui_txt_y
-        lda #0                  ; black text
-        sta ui_txt_col
-        jmp ui_draw_text_zp
 
 ;---------------------------------------------------------------------------------------
 ; ui_draw_text_zp - draw null-terminated text at $FA/$FB using ui_txt_x/y/col.
@@ -2190,8 +2170,6 @@ _uhr_pal_swatches:
 ;---------------------------------------------------------------------------------------
 ; Strings + icon data + scratch
 ;---------------------------------------------------------------------------------------
-ui_title_str:   .text "DeluxePaint65", 0
-
 ; --- 24x16 brush bank preview (3 bytes/row; left byte bit7 = col0) ---
 brush_bank_data:
         .byte $00, $00, $00
