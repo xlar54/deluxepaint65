@@ -7,6 +7,17 @@
 ; button is drawn pressed (inverted bevel). Icons are 10x8 (button interior).
 ;=======================================================================================
 
+;--- variant icon blit: ico_off = Attic variant slot \idx, ink \ink, tail-jump blitter ---
+UI_VARICON .macro idx, ink
+        lda #<(UI_FONT_VARICON_OFF + (\idx * UI_FONT_ICON_BYTES))
+        sta ico_off
+        lda #>(UI_FONT_VARICON_OFF + (\idx * UI_FONT_ICON_BYTES))
+        sta ico_off+1
+        lda #\ink
+        sta ico_ink
+        jmp ui_icon_blit
+.endmacro
+
 ;--- filled rect from immediates: x(w), y, w(w), h, colour ---
 FILL    .macro x, y, w, h, col
         lda #<\x
@@ -266,6 +277,14 @@ ui_font_set_attic_high:
         sta UI_FONT_PTR+3
         rts
 
+; UI_FONT_PTR -> the brush-bank bitmap rows inside the Attic asset.
+ui_brushbank_setptr:
+        lda #<(ATTIC_UI_FONT_ADDR + UI_FONT_BRUSHBANK_OFF)
+        sta UI_FONT_PTR
+        lda #>(ATTIC_UI_FONT_ADDR + UI_FONT_BRUSHBANK_OFF)
+        sta UI_FONT_PTR+1
+        bra ui_font_set_attic_high
+
 ; A = 0-based glyph index -> A = index * 8.
 ui_font_index8:
         asl
@@ -361,6 +380,10 @@ ui_brush_bank:
         sta bf_col
         jsr ui_box_fill
 
+        lda asset_uifont_ready  ; bank bitmap lives in the Attic asset; blank if missing
+        bne +
+        rts
++       jsr ui_brushbank_setptr ; UI_FONT_PTR -> brush bank rows in Attic
         lda #0
         sta br_idx
         sta br_row
@@ -368,8 +391,8 @@ _ubb_row:
         lda #0
         sta br_byte
 _ubb_byte:
-        ldx br_idx
-        lda brush_bank_data,x
+        ldz br_idx              ; plot_pixel clobbers Z; reload from the index each read
+        lda [UI_FONT_PTR],z
         sta br_bits
         inc br_idx
         lda #0
@@ -420,6 +443,10 @@ _ubb_done:
 ; ui_brush_mark - reverse-video selected brush cell (5 columns x 2 rows).
 ;---------------------------------------------------------------------------------------
 ui_brush_mark:
+        lda asset_uifont_ready
+        bne +
+        rts
++       jsr ui_brushbank_setptr
         ldx brush_index
 
         lda brush_sel_xoff,x
@@ -485,8 +512,8 @@ _ubm_col:
         lsr
         clc
         adc bm_idx
-        tax
-        lda brush_bank_data,x
+        taz                     ; brush bank rows come from the Attic asset
+        lda [UI_FONT_PTR],z
         sta bm_bits
         lda bm_src_x
         and #7
@@ -788,23 +815,52 @@ _udi_chk_text2:
         asl
         asl
         asl
-        asl                     ; id*16
-        sta ico_idx
+        asl                     ; id*16 (id <= 15 -> fits a byte)
+        clc
+        adc #<(UI_FONT_TOOLICON_OFF)
+        sta ico_off
+        lda #>(UI_FONT_TOOLICON_OFF)
+        adc #0
+        sta ico_off+1
+        lda #ICON_COL
+        sta ico_ink
+        jmp ui_icon_blit
+
+;---------------------------------------------------------------------------------------
+; ui_icon_blit - blit a 10x8 icon from the Attic UI-font asset at (ut_cx+1, ut_cy+1).
+; In: ico_off = byte offset of the icon inside the asset, ico_ink = pixel colour.
+; Reads rows via the 32-bit UI_FONT_PTR exactly like the glyph renderer; fails quiet
+; (blank button face) if the asset did not load.
+;---------------------------------------------------------------------------------------
+ui_icon_blit:
+        lda asset_uifont_ready
+        bne +
+        rts
++       clc
+        lda ico_off
+        adc #<ATTIC_UI_FONT_ADDR
+        sta UI_FONT_PTR
+        lda ico_off+1
+        adc #>ATTIC_UI_FONT_ADDR
+        sta UI_FONT_PTR+1
+        jsr ui_font_set_attic_high
         lda #0
         sta ico_row
-_udi_row:
-        ldx ico_idx
-        lda icon_data,x         ; cols 0..7
+_uib_row:
+        lda ico_row
+        asl                     ; z = row*2 (plot_pixel clobbers Z; re-derive per row)
+        taz
+        lda [UI_FONT_PTR],z     ; cols 0..7
         sta ico_hi8
-        inx
-        lda icon_data,x         ; cols 8..9 (top 2 bits)
+        inz
+        lda [UI_FONT_PTR],z     ; cols 8..9 (top 2 bits)
         sta ico_lo8
         lda #0
         sta ico_col
-_udi_bit:
+_uib_bit:
         asl ico_lo8
         rol ico_hi8             ; carry = next leftmost pixel (col0 first)
-        bcc _udi_skip
+        bcc _uib_skip
         ; plot_x = ut_cx + 1 + ico_col
         lda ico_col
         clc
@@ -822,20 +878,18 @@ _udi_bit:
         clc
         adc ico_row
         sta plot_y
-        lda #ICON_COL
+        lda ico_ink
         sta plot_col
         jsr plot_pixel
-_udi_skip:
+_uib_skip:
         inc ico_col
         lda ico_col
         cmp #ICON_W
-        bne _udi_bit
-        inc ico_idx
-        inc ico_idx
+        bne _uib_bit
         inc ico_row
         lda ico_row
         cmp #ICON_H
-        bne _udi_row
+        bne _uib_row
         rts
 
 ; Filled Freehand Shape icon: black field with the filled-shape bitmap knocked
@@ -861,485 +915,35 @@ ui_draw_cfreehand_filled_icon:
         lda #ICON_COL
         sta bf_col
         jsr ui_box_fill
-
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udcfi_row:
-        ldx ico_idx
-        lda icon_cfreehand_filled_data,x
-        sta ico_hi8
-        inx
-        lda icon_cfreehand_filled_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udcfi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udcfi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #BTN_FACE
-        sta plot_col
-        jsr plot_pixel
-_udcfi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udcfi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udcfi_row
-        rts
+        ; knocked-back bitmap drawn in the button-face grey (variant icon 0)
+        #UI_VARICON 0, BTN_FACE
 
 ui_draw_brushsel_poly_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udbpi_row:
-        ldx ico_idx
-        lda icon_brushsel_poly_data,x
-        sta ico_hi8
-        inx
-        lda icon_brushsel_poly_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udbpi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udbpi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udbpi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udbpi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udbpi_row
-        rts
+        #UI_VARICON 1, ICON_COL
 
 ui_draw_rect_outline_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udroi_row:
-        ldx ico_idx
-        lda icon_rect_outline_data,x
-        sta ico_hi8
-        inx
-        lda icon_rect_outline_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udroi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udroi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udroi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udroi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udroi_row
-        rts
+        #UI_VARICON 2, ICON_COL
 
 ui_draw_rect_filled_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udrfi_row:
-        ldx ico_idx
-        lda icon_rect_filled_data,x
-        sta ico_hi8
-        inx
-        lda icon_rect_filled_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udrfi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udrfi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udrfi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udrfi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udrfi_row
-        rts
+        #UI_VARICON 3, ICON_COL
 
 ui_draw_circle_outline_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udcoi_row:
-        ldx ico_idx
-        lda icon_circle_outline_data,x
-        sta ico_hi8
-        inx
-        lda icon_circle_outline_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udcoi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udcoi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udcoi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udcoi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udcoi_row
-        rts
+        #UI_VARICON 4, ICON_COL
 
 ui_draw_circle_filled_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udcfi2_row:
-        ldx ico_idx
-        lda icon_circle_filled_data,x
-        sta ico_hi8
-        inx
-        lda icon_circle_filled_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udcfi2_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udcfi2_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udcfi2_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udcfi2_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udcfi2_row
-        rts
+        #UI_VARICON 5, ICON_COL
 
 ui_draw_ellipse_outline_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udeoi_row:
-        ldx ico_idx
-        lda icon_ellipse_outline_data,x
-        sta ico_hi8
-        inx
-        lda icon_ellipse_outline_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udeoi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udeoi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udeoi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udeoi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udeoi_row
-        rts
+        #UI_VARICON 6, ICON_COL
 
 ui_draw_ellipse_filled_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udefi_row:
-        ldx ico_idx
-        lda icon_ellipse_filled_data,x
-        sta ico_hi8
-        inx
-        lda icon_ellipse_filled_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udefi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udefi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udefi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udefi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udefi_row
-        rts
+        #UI_VARICON 7, ICON_COL
 
 ui_draw_polygon_outline_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udpoi_row:
-        ldx ico_idx
-        lda icon_polygon_outline_data,x
-        sta ico_hi8
-        inx
-        lda icon_polygon_outline_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udpoi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udpoi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udpoi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udpoi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udpoi_row
-        rts
+        #UI_VARICON 8, ICON_COL
 
 ui_draw_polygon_filled_icon:
-        lda #0
-        sta ico_idx
-        sta ico_row
-_udpfi_row:
-        ldx ico_idx
-        lda icon_polygon_filled_data,x
-        sta ico_hi8
-        inx
-        lda icon_polygon_filled_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udpfi_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udpfi_skip
-        lda ico_col
-        clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
-        adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
-        lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udpfi_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udpfi_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udpfi_row
-        rts
+        #UI_VARICON 9, ICON_COL
 
 ; Text uses the boot-loaded UI font asset instead of a hand-coded pictograph.
 ui_draw_text_icon:
@@ -1368,52 +972,15 @@ ui_draw_action_icon:
         asl
         asl
         asl                     ; id*16
-        sta ico_idx
-        lda #0
-        sta ico_row
-_udai_row:
-        ldx ico_idx
-        lda action_icon_data,x
-        sta ico_hi8
-        inx
-        lda action_icon_data,x
-        sta ico_lo8
-        lda #0
-        sta ico_col
-_udai_bit:
-        asl ico_lo8
-        rol ico_hi8
-        bcc _udai_skip
-        lda ico_col
         clc
-        adc #1
-        clc
-        adc ut_cx
-        sta plot_x
-        lda ut_cx+1
+        adc #<(UI_FONT_ACTICON_OFF)
+        sta ico_off
+        lda #>(UI_FONT_ACTICON_OFF)
         adc #0
-        sta plot_x+1
-        lda ut_cy
-        clc
-        adc #1
-        clc
-        adc ico_row
-        sta plot_y
+        sta ico_off+1
         lda #ICON_COL
-        sta plot_col
-        jsr plot_pixel
-_udai_skip:
-        inc ico_col
-        lda ico_col
-        cmp #ICON_W
-        bne _udai_bit
-        inc ico_idx
-        inc ico_idx
-        inc ico_row
-        lda ico_row
-        cmp #ICON_H
-        bne _udai_row
-        rts
+        sta ico_ink
+        jmp ui_icon_blit
 
 ;---------------------------------------------------------------------------------------
 ; ui_colorind - FG/BG colour indicator (BG surrounds centred FG swatch)
@@ -2170,24 +1737,7 @@ _uhr_pal_swatches:
 ;---------------------------------------------------------------------------------------
 ; Strings + icon data + scratch
 ;---------------------------------------------------------------------------------------
-; --- 24x16 brush bank preview (3 bytes/row; left byte bit7 = col0) ---
-brush_bank_data:
-        .byte $00, $00, $00
-        .byte $00, $38, $F9
-        .byte $02, $7D, $FD
-        .byte $27, $7D, $FD
-        .byte $02, $7D, $FD
-        .byte $00, $38, $F9
-        .byte $00, $00, $01
-        .byte $7C, $F3, $99
-        .byte $7C, $F3, $99
-        .byte $7C, $F0, $01
-        .byte $7C, $00, $01
-        .byte $02, $00, $21
-        .byte $08, $02, $09
-        .byte $02, $02, $21
-        .byte $00, $00, $21
-        .byte $FF, $FF, $FF
+; (brush bank bitmap moved to the Attic uifont asset: UI_FONT_BRUSHBANK_OFF)
 
 ; Brush order: pixel, plus, circle, large circle, large/medium/small/2x2 squares, 3 dots, 4 dots.
 brush_pick_shape:
@@ -2208,105 +1758,8 @@ brush_sel_h:
 brush_bit_mask:
         .byte $80, $40, $20, $10, $08, $04, $02, $01
 
-; --- 10x8 pictograph icons (2 bytes/row; left byte bit7 = col0), per tool 0..13 ---
-icon_data:
-        ; DF dotted freehand
-        .byte $00, $00, $60, $00, $06, $00, $00, $00
-        .byte $01, $80, $00, $00, $01, $80, $00, $00
-        ; CF continuous freehand
-        .byte $1C, $80, $23, $00, $42, $00, $04, $00
-        .byte $08, $40, $18, $80, $4F, $00, $80, $00
-        ; LN straight line
-        .byte $00, $80, $01, $00, $02, $00, $04, $00
-        .byte $08, $00, $10, $00, $20, $00, $40, $00
-        ; CV curve
-        .byte $00, $00, $78, $00, $06, $00, $01, $00
-        .byte $00, $80, $00, $80, $00, $80, $00, $00
-        ; FL fill bucket
-        .byte $0C, $00, $12, $00, $21, $00, $42, $00
-        .byte $24, $00, $18, $00, $10, $00, $F0, $00
-        ; AB airbrush
-        .byte $00, $00, $05, $00, $08, $00, $12, $80
-        .byte $E8, $00, $12, $80, $08, $00, $05, $00
-        ; RC rectangle
-        .byte $00, $40, $7F, $80, $43, $80, $47, $80
-        .byte $4F, $80, $5F, $80, $7F, $80, $80, $00
-        ; CI circle
-        .byte $1E, $40, $21, $80, $43, $80, $47, $80
-        .byte $4F, $80, $5F, $80, $7F, $00, $9E, $00
-        ; EL ellipse
-        .byte $00, $40, $3F, $00, $43, $80, $87, $C0
-        .byte $8F, $C0, $5F, $80, $3F, $00, $80, $00
-        ; PG polygon - user-tuned 10x8 table
-        .byte $0C, $40, $12, $80, $23, $00, $47, $80
-        .byte $2F, $00, $3E, $00, $4C, $00, $00, $00
-        ; BR brush selector - four pickup-box corners
-        .byte $00, $00, $73, $80, $40, $80, $40, $80
-        .byte $00, $00, $40, $80, $40, $80, $73, $80
-        ; TX text uses the loaded UI font at draw time; table slot is blank.
-        .byte $00, $00, $00, $00, $00, $00, $00, $00
-        .byte $00, $00, $00, $00, $00, $00, $00, $00
-        ; GR grid
-        .byte $7F, $C0, $44, $40, $44, $40, $7F, $C0
-        .byte $44, $40, $44, $40, $7F, $C0, $00, $00
-        ; SY symmetry
-        .byte $00, $00, $0A, $00, $04, $00, $2E, $80
-        .byte $1B, $00, $2E, $80, $04, $00, $0A, $00
-        ; MG magnify
-        .byte $3C, $00, $42, $00, $42, $00, $42, $00
-        .byte $3C, $00, $0C, $00, $06, $00, $03, $00
-        ; ZM zoom
-        .byte $7F, $80, $40, $80, $5E, $80, $52, $80
-        .byte $52, $80, $5E, $80, $40, $80, $7F, $80
-
-icon_cfreehand_filled_data:
-        .byte $00, $00, $78, $00, $FE, $00, $FF, $80
-        .byte $7F, $80, $3F, $00, $1E, $00, $00, $00
-
-icon_brushsel_poly_data:
-        .byte $00, $00, $CC, $C0, $1E, $00, $7F, $80
-        .byte $7F, $80, $7F, $80, $1E, $00, $CC, $C0
-
-icon_rect_outline_data:
-        .byte $00, $00, $7F, $80, $40, $80, $40, $80
-        .byte $40, $80, $40, $80, $7F, $80, $00, $00
-
-icon_rect_filled_data:
-        .byte $00, $00, $7F, $80, $7F, $80, $7F, $80
-        .byte $7F, $80, $7F, $80, $7F, $80, $00, $00
-
-icon_circle_outline_data:
-        .byte $00, $00, $3F, $00, $21, $00, $40, $80
-        .byte $40, $80, $21, $00, $3F, $00, $00, $00
-
-icon_circle_filled_data:
-        .byte $00, $00, $3F, $00, $3F, $00, $7F, $80
-        .byte $7F, $80, $3F, $00, $3F, $00, $00, $00
-
-icon_ellipse_outline_data:
-        .byte $00, $00, $3F, $00, $40, $80, $80, $40
-        .byte $80, $40, $40, $80, $3F, $00, $00, $00
-
-icon_ellipse_filled_data:
-        .byte $00, $00, $3F, $00, $7F, $80, $FF, $C0
-        .byte $FF, $C0, $7F, $80, $3F, $00, $00, $00
-
-icon_polygon_outline_data:
-        .byte $00, $00, $0C, $00, $12, $00, $40, $80
-        .byte $80, $40, $40, $80, $12, $00, $0C, $00
-
-icon_polygon_filled_data:
-        .byte $00, $00, $0C, $00, $1E, $00, $7F, $80
-        .byte $FF, $C0, $7F, $80, $1E, $00, $0C, $00
-
-; --- 10x8 action icons (2 bytes/row; 0=UNDO, 1=CLR) ---
-action_icon_data:
-        ; UNDO, stacked UN / DO
-        .byte $94, $80, $96, $80, $95, $80, $F4, $80
-        .byte $E3, $00, $94, $80, $94, $80, $E3, $00
-        ; CLR
-        .byte $00, $00, $F3, $00, $92, $80, $93, $00
-        .byte $92, $80, $FE, $80, $00, $00, $00, $00
+; (tool/variant/action icon bitmaps moved to the Attic uifont asset:
+;  UI_FONT_TOOLICON_OFF / UI_FONT_VARICON_OFF / UI_FONT_ACTICON_OFF)
 
 ui_txt_x:     .word 0
 ui_txt_y:     .byte 0
@@ -2334,6 +1787,8 @@ up_row:    .byte 0
 uhc_tmp:   .byte 0
 ui_cf_sum: .byte 0
 ico_idx:   .byte 0
+ico_off:   .word 0              ; icon offset inside the Attic uifont asset
+ico_ink:   .byte 0              ; icon pixel colour for ui_icon_blit
 ico_row:   .byte 0
 ico_col:   .byte 0
 ico_hi8:   .byte 0
