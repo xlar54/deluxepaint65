@@ -784,57 +784,98 @@ sm_shape_walk:
         cmp #BRUSH_CUSTOM
         beq _sm_custom
 
-        ; --- built-in: square footprint, side = brush_size*2 + 1 ---
+        ; --- built-in: square footprint, side = brush_size*2 + 1, iterated AWAY
+        ; from the stroke delta so a dab never reads a pixel it already wrote.
+        ; (Reading freshly-written pixels cascaded the trailing-edge colour
+        ; through the whole footprint - the "solid background pipe" smear bug.)
         lda brush_size
         asl
         clc
         adc #1
         sta sm_side
+        ; x run: default left-to-right from the left edge
         sec
         lda dab_x
         sbc brush_size
-        sta sm_x0
+        sta sm_xs
         lda dab_x+1
         sbc #0
-        sta sm_x0+1
+        sta sm_xs+1
+        lda #1
+        sta sm_xstep
+        lda sm_dx
+        bmi _smq_ydir           ; moving left: ascending x is safe
+        beq _smq_ydir
+        clc                     ; moving right: start at the RIGHT edge, step left
+        lda dab_x
+        adc brush_size
+        sta sm_xs
+        lda dab_x+1
+        adc #0
+        sta sm_xs+1
+        lda #$FF
+        sta sm_xstep
+_smq_ydir:
         sec
         lda dab_y
         sbc brush_size
-        sta sm_y0
+        sta sm_ys
+        lda #1
+        sta sm_ystep
+        lda sm_dy
+        bmi _smq_go
+        beq _smq_go
+        clc                     ; moving down: start at the BOTTOM row, step up
+        lda dab_y
+        adc brush_size
+        sta sm_ys
+        lda #$FF
+        sta sm_ystep
+_smq_go:
+        lda sm_ys
+        sta sm_cy
         lda #0
         sta sm_j
 _smq_row:
+        lda sm_xs
+        sta sm_cx
+        lda sm_xs+1
+        sta sm_cx+1
         lda #0
         sta sm_i
 _smq_col:
-        clc
-        lda sm_x0
-        adc sm_i
-        sta sm_cx
-        lda sm_x0+1
-        adc #0
-        sta sm_cx+1
-        clc
-        lda sm_y0
-        adc sm_j
-        sta sm_cy
         jsr sm_pixel_op
+        ldx #0                  ; sm_cx += sign-extended sm_xstep
+        lda sm_xstep
+        bpl +
+        ldx #$FF
++       clc
+        adc sm_cx
+        sta sm_cx
+        txa
+        adc sm_cx+1
+        sta sm_cx+1
         inc sm_i
         lda sm_i
         cmp sm_side
         bne _smq_col
+        clc
+        lda sm_cy
+        adc sm_ystep
+        sta sm_cy
         inc sm_j
         lda sm_j
         cmp sm_side
         bne _smq_row
         rts
 
-        ; --- custom brush: smear through the non-transparent mask pixels ---
+        ; --- custom brush: walk the non-transparent mask pixels, same anti-cascade
+        ; direction rules (row pointer steps +/- the brush stride) ---
 _sm_custom:
         lda custom_brush_valid
         bne +
         rts
-+       jsr cb_set_ptr
++       jsr cb_set_ptr          ; CB_PTR = brush data base (bank/MB fixed)
         sec
         lda dab_x
         sbc custom_brush_hx
@@ -846,19 +887,94 @@ _sm_custom:
         lda dab_y
         sbc custom_brush_hy
         sta cb_base_y
+
+        ; rows: default top-down from the first data row
+        lda CB_PTR
+        sta cbr_lo
+        lda CB_PTR+1
+        sta cbr_hi
+        lda cb_base_y
+        sta sm_cy
+        lda #1
+        sta sm_ystep
+        lda sm_dy
+        bmi _smc_rows
+        beq _smc_rows
+        ; moving down: start at the LAST row, step upwards
+        lda custom_brush_h
+        sec
+        sbc #1
+        sta MULTINA
+        lda #0
+        sta MULTINA+1
+        sta MULTINA+2
+        sta MULTINA+3
+        lda custom_brush_w
+        sta MULTINB
+        lda custom_brush_w+1
+        sta MULTINB+1
+        lda #0
+        sta MULTINB+2
+        sta MULTINB+3
+        clc
+        lda cbr_lo
+        adc MULTOUT
+        sta cbr_lo
+        lda cbr_hi
+        adc MULTOUT+1
+        sta cbr_hi
+        clc
+        lda cb_base_y
+        adc custom_brush_h
+        sec
+        sbc #1
+        sta sm_cy
+        lda #$FF
+        sta sm_ystep
+_smc_rows:
         lda custom_brush_h
         sta cb_rows
-        lda #0
-        sta cb_row
 _smc_row:
+        ; column run for this row
+        lda cbr_lo
+        sta CB_PTR
+        lda cbr_hi
+        sta CB_PTR+1
         lda cb_base_x
         sta cb_px
         lda cb_base_x+1
         sta cb_px+1
-        lda cb_base_y
+        lda #1
+        sta sm_xstep
+        lda sm_dx
+        bmi _smc_cols
+        beq _smc_cols
+        ; moving right: start at the row's LAST pixel, step left
         clc
-        adc cb_row
-        sta cb_py
+        lda CB_PTR
+        adc custom_brush_w
+        sta CB_PTR
+        lda CB_PTR+1
+        adc custom_brush_w+1
+        sta CB_PTR+1
+        jsr cb_ptr_dec
+        clc
+        lda cb_px
+        adc custom_brush_w
+        sta cb_px
+        lda cb_px+1
+        adc custom_brush_w+1
+        sta cb_px+1
+        sec
+        lda cb_px
+        sbc #1
+        sta cb_px
+        lda cb_px+1
+        sbc #0
+        sta cb_px+1
+        lda #$FF
+        sta sm_xstep
+_smc_cols:
         lda custom_brush_w
         sta cb_cols
         lda custom_brush_w+1
@@ -866,35 +982,71 @@ _smc_row:
 _smc_col:
         ldz #0
         lda [CB_PTR],z
-        sta cb_colval
-        jsr cb_ptr_inc
-        lda cb_colval
         cmp custom_brush_trans
         beq _smc_skip           ; outside the brush mask
+        sta sm_mixcol           ; Mix: each brush pixel mixes its own colour
         lda cb_px
         sta sm_cx
         lda cb_px+1
         sta sm_cx+1
-        lda cb_py
-        sta sm_cy
-        lda cb_colval           ; Mix: each custom-brush pixel mixes its own colour
-        sta sm_mixcol
         jsr sm_pixel_op
 _smc_skip:
+        lda sm_xstep
+        bmi _smc_back
+        jsr cb_ptr_inc
         inc cb_px
-        bne +
+        bne _smc_cnt
         inc cb_px+1
-+       lda cb_cols
+        bra _smc_cnt
+_smc_back:
+        jsr cb_ptr_dec
+        lda cb_px
+        bne +
+        dec cb_px+1
++       dec cb_px
+_smc_cnt:
+        lda cb_cols
         bne +
         dec cb_cols+1
 +       dec cb_cols
         lda cb_cols
         ora cb_cols+1
         bne _smc_col
-        inc cb_row
-        lda cb_row
-        cmp cb_rows
+        ; next row: row pointer +/- stride, y += ystep
+        lda sm_ystep
+        bmi _smc_rowup
+        clc
+        lda cbr_lo
+        adc custom_brush_w
+        sta cbr_lo
+        lda cbr_hi
+        adc custom_brush_w+1
+        sta cbr_hi
+        bra _smc_rowy
+_smc_rowup:
+        sec
+        lda cbr_lo
+        sbc custom_brush_w
+        sta cbr_lo
+        lda cbr_hi
+        sbc custom_brush_w+1
+        sta cbr_hi
+_smc_rowy:
+        clc
+        lda sm_cy
+        adc sm_ystep
+        sta sm_cy
+        dec cb_rows
         bne _smc_row
+        rts
+
+; cb_ptr_dec - step the custom-brush data pointer back one byte (data never
+; crosses the Attic bank, so two bytes suffice)
+cb_ptr_dec:
+        lda CB_PTR
+        bne +
+        dec CB_PTR+1
++       dec CB_PTR
         rts
 
 ; sm_pixel_op - per-footprint-pixel operation, selected by sm_mode:
@@ -916,6 +1068,10 @@ sm_pixel_op:
 +       jmp sm_smooth_pixel     ; 4 = smooth
 
 sm_copy_pixel:
+        jsr ab_next             ; smear AND blend: STOCHASTIC ~50% per pixel -
+        lsr                     ; the DPaint crunchy feel, and it keeps repeated
+        bcc _smcp_skip          ; blending gentle instead of racing to a black hole
+_smcp_go:
         ; source x = sm_cx - sign-extended sm_dx
         ldx #0
         lda sm_dx
@@ -971,17 +1127,9 @@ _smcp_read:
         lda sm_mode
         beq _smcp_write         ; smear: copy the source colour as-is
         jsr get_pixel           ; blend: nearest palette colour to avg(src, dest)
-        and #$0F
         sta sm_tmp
         lda sm_col
-        and #$0F
-        asl
-        asl
-        asl
-        asl
-        ora sm_tmp
-        tax
-        lda mixlut,x
+        jsr mix_lookup
         sta sm_col
 _smcp_write:
         lda sm_col
@@ -1147,18 +1295,16 @@ sm_mix_pixel:
         lda sm_cy
         sta plot_y
         jsr get_pixel
-        and #$0F
         sta sm_tmp
         lda sm_mixcol
-        and #$0F
-        asl
-        asl
-        asl
-        asl
-        ora sm_tmp
-        tax
-        lda mixlut,x
-        sta plot_col            ; plot coords still hold P
+        jsr mix_lookup
+        sta plot_col
+        lda sm_cx               ; mix_lookup borrowed PTR; restore the write coords
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
+        lda sm_cy
+        sta plot_y
         jmp canvas_plot
 
 ; sm_smooth_pixel - canvas[P] = mix(mix(left,right), mix(up,down)); pixels on the
@@ -1190,7 +1336,6 @@ _ssm_ychk:
         lda sm_cy
         sta plot_y
         jsr get_pixel
-        and #$0F
         sta sm_n1
         clc
         lda sm_cx
@@ -1200,16 +1345,9 @@ _ssm_ychk:
         adc #0
         sta plot_x+1
         jsr get_pixel
-        and #$0F
         sta sm_tmp
         lda sm_n1
-        asl
-        asl
-        asl
-        asl
-        ora sm_tmp
-        tax
-        lda mixlut,x
+        jsr mix_lookup
         sta sm_n1
         ; m2 = mix(up, down)
         lda sm_cx
@@ -1221,49 +1359,64 @@ _ssm_ychk:
         sbc #1
         sta plot_y
         jsr get_pixel
-        and #$0F
         sta sm_n2
+        lda sm_cx               ; plot_x survives get_pixel, not mix_lookup - re-set
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
         lda sm_cy
         clc
         adc #1
         sta plot_y
         jsr get_pixel
-        and #$0F
         sta sm_tmp
         lda sm_n2
-        asl
-        asl
-        asl
-        asl
-        ora sm_tmp
-        tax
-        lda mixlut,x
+        jsr mix_lookup
         sta sm_tmp
         ; P = mix(m1, m2)
         lda sm_n1
-        asl
-        asl
-        asl
-        asl
-        ora sm_tmp
-        tax
+        jsr mix_lookup
+        sta sm_col
+        lda sm_cx
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
         lda sm_cy
         sta plot_y
-        lda mixlut,x
+        lda sm_col
         sta plot_col
         jsr canvas_plot
 _ssm_done:
         rts
 
+;---------------------------------------------------------------------------------------
+; mix_lookup - A = mixlut[A][sm_tmp] from the 64x64 Attic table (256-byte stride:
+; entry address = ATTIC_MIXLUT_PHYS + a*256 + b). Borrows PTR, which every caller
+; of plot_pixel/get_pixel rewrites anyway; callers must re-set plot coords after.
+;---------------------------------------------------------------------------------------
+mix_lookup:
+        and #$3F
+        sta PTR+1               ; a -> address bits 8..13
+        lda sm_tmp
+        and #$3F
+        sta PTR                 ; b -> address bits 0..5
+        lda #ATTIC_MIXLUT_BANK
+        sta PTR+2
+        lda #(ATTIC_MIXLUT_PHYS >> 24)
+        sta PTR+3
+        ldz #0
+        lda [PTR],z
+        rts
+
 ;=======================================================================================
-; mixlut_build - 16x16 "nearest palette colour to the average of a and b" table for
-; Blend/Smooth/Mix. Palette bytes at $D100/$D200/$D300 are nibble-duplicated ($VV),
-; so AND #$0F yields the linear 4-bit channel. Brute force: 256 pairs x 16
-; candidates, Manhattan distance - about a millisecond at 40MHz. Re-run after any
-; palette change. (Upgrade path: 256x256 LUT in Attic when 256-colour palettes land.)
+; mixlut_build - 64x64 "nearest palette colour to the average of a and b" table in
+; ATTIC RAM (the toolbar palette exposes 64 colours). Palette bytes at $D100-$D33F
+; are nibble-duplicated ($VV), so AND #$0F yields the linear 4-bit channel. Brute
+; force: 4096 pairs x 64 candidates, Manhattan distance - ~0.3s once at boot.
+; Re-run after any palette change.
 ;=======================================================================================
 mixlut_build:
-        ldx #15
+        ldx #63
 _mlb_pal:
         lda $D100,x
         and #$0F
@@ -1277,9 +1430,16 @@ _mlb_pal:
         dex
         bpl _mlb_pal
 
+        lda #ATTIC_MIXLUT_BANK  ; PTR high half stays on the Attic LUT bank
+        sta PTR+2
+        lda #(ATTIC_MIXLUT_PHYS >> 24)
+        sta PTR+3
         lda #0
+        sta PTR
         sta ml_a
 _mlb_a:
+        lda ml_a
+        sta PTR+1               ; row a -> address bits 8..13
         lda #0
         sta ml_bcol
 _mlb_b:
@@ -1288,16 +1448,19 @@ _mlb_b:
         clc
         lda ml_r,x
         adc ml_r,y
-        lsr
+        adc #1                  ; round-to-nearest: repeated truncating averages
+        lsr                     ; ratcheted every blend pass darker toward black
         sta ml_tr
         clc
         lda ml_g,x
         adc ml_g,y
+        adc #1
         lsr
         sta ml_tg
         clc
         lda ml_b,x
         adc ml_b,y
+        adc #1
         lsr
         sta ml_tb
         lda #$7F
@@ -1338,31 +1501,25 @@ _mlb_c:
 _mlb_next:
         inc ml_c
         lda ml_c
-        cmp #16
+        cmp #64
         bne _mlb_c
-        lda ml_a
-        asl
-        asl
-        asl
-        asl
-        ora ml_bcol
-        tax
+        ldz ml_bcol             ; entry [a*256 + b] in the Attic table
         lda ml_pick
-        sta mixlut,x
+        sta [PTR],z
         inc ml_bcol
         lda ml_bcol
-        cmp #16
+        cmp #64
         bne _mlb_b
         inc ml_a
         lda ml_a
-        cmp #16
+        cmp #64
         bne _mlb_a
         rts
 
-mixlut:         .fill 256, 0    ; [a*16+b] = nearest palette colour to avg(a, b)
-ml_r:           .fill 16, 0     ; linear 4-bit palette shadow
-ml_g:           .fill 16, 0
-ml_b:           .fill 16, 0
+; (the 64x64 mix table itself lives in Attic RAM at ATTIC_MIXLUT_PHYS)
+ml_r:           .fill 64, 0     ; linear 4-bit palette shadow (entries 0-63)
+ml_g:           .fill 64, 0
+ml_b:           .fill 64, 0
 ml_a:           .byte 0
 ml_bcol:        .byte 0
 ml_c:           .byte 0
@@ -1373,5 +1530,11 @@ ml_d:           .byte 0
 ml_best:        .byte 0
 ml_pick:        .byte 0
 sm_mixcol:      .byte 0         ; Mix: the colour being mixed onto the page
+sm_xs:          .word 0         ; footprint walk start/step (anti-cascade direction)
+sm_ys:          .byte 0
+sm_xstep:       .byte 0
+sm_ystep:       .byte 0
+cbr_lo:         .byte 0         ; custom-brush row data pointer
+cbr_hi:         .byte 0
 sm_n1:          .byte 0         ; Smooth scratch
 sm_n2:          .byte 0

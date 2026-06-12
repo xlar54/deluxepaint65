@@ -175,6 +175,10 @@ ATTIC_OVR_RANGE_MB      = $80
 ATTIC_OVR_RANGE_BANK    = $04
 ATTIC_OVR_RANGE_ADDR    = $B000
 ATTIC_OVR_RANGE_PHYS    = $804B000
+ATTIC_MIXLUT_MB         = $80
+ATTIC_MIXLUT_BANK       = $05
+ATTIC_MIXLUT_ADDR       = $0000
+ATTIC_MIXLUT_PHYS       = $8050000      ; 64x64 mix table, 256-byte stride (a,b)
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0

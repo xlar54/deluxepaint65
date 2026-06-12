@@ -69,6 +69,15 @@ _gf_dispatch:
         cmp #FILL_TYPE_PATTERN
         beq _gf_go_pattern
 _gf_go_solid:
+        lda brush_paint_mode    ; Mode>Cycle (F7): filled shapes step the range one
+        cmp #BPM_CYCLE          ; scanline at a time - the classic DPaint banded-
+        bne _gf_plain           ; gradient trick. Gated on the tool clip window so
+        lda clip_enable         ; UI/requester fills always stay solid.
+        beq _gf_plain
+        jsr cycle_advance_color
+        lda draw_color
+        sta line_col
+_gf_plain:
         jmp draw_line           ; tail call to normal line drawing
 _gf_go_pattern:
         jmp _gf_pattern_hline
