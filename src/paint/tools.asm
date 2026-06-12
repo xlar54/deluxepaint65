@@ -4496,7 +4496,11 @@ mag_amask:        .byte 0       ; block align-down mask (256 - mag_z)
 mag_hw:           .byte 0       ; half view width/height (scratch)
 mag_hh:           .byte 0
 mag_suppress:     .byte 0       ; 1 = plot_pixel/get_pixel bypass the magnify hook
-mag_preview:      .byte 0       ; 1 = magnify_plot draws the zoom block only (shape preview)
+mag_preview:      .byte 0       ; 1 = magnify_plot draws both views only (no source write)
+mag_erase:        .byte 0       ; 1 = magnify_plot restores views from the source (rubber-band wipe)
+mag_phave:        .byte 0       ; 1 = a rubber-band shape from the previous frame is on screen
+mag_pcx:          .word 0       ; previous frame's rubber-band endpoint
+mag_pcy:          .byte 0
 msrc_x:           .word 0       ; mouse remapped to source coords
 msrc_y:           .byte 0
 msave_x:          .word 0       ; saved real mouse during override

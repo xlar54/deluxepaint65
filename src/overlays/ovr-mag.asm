@@ -574,13 +574,19 @@ _mh_restore:
 _mh_done:
         rts
 _mh_outside:
-        ; If a magnify shape drag releases outside the canvas, cancel it here.
-        ; Otherwise the next in-canvas click can commit from a stale anchor.
+        ; If a magnify shape drag releases outside the canvas, erase its rubber
+        ; band and cancel it here. Otherwise the next in-canvas click can commit
+        ; from a stale anchor.
         lda tool_drag_active
         beq _mh_done
         lda mouse_buttons
         and tool_btn
         bne _mh_done
+        lda #0
+        sta mag_suppress        ; the erase must draw through the magnify redirect
+        jsr mag_prev_erase
+        lda #1
+        sta mag_suppress
         jsr tool_clear_edit_state
         rts
 
@@ -651,16 +657,31 @@ magnify_plot_impl:
         sta mag_y
         lda plot_col
         sta mag_col
-        ; Preview mode (shape rubber-band): draw the zoom block ONLY, leaving the
-        ; source page ($50000) and the 1x left view untouched so the preview can be
-        ; erased by re-rendering the zoom from the (still-clean) source.
+        ; Three modes:
+        ;   commit (default)       : write the source + both views in mag_col
+        ;   preview (mag_preview=1): both views only; the source stays clean
+        ;   erase   (mag_erase=1)  : both views restored FROM the committed source
+        ;                            pixel - redrawing the previous rubber-band shape
+        ;                            in this mode wipes it in O(shape pixels).
+        lda mag_erase
+        beq _mgp_chkprev
+        jsr mag_setptr          ; PTR -> source byte
+        ldz #0
+        lda [PTR],z             ; erase colour = committed source pixel
+        sta mag_col
+        bra _mgp_left
+_mgp_chkprev:
         lda mag_preview
-        bne _mgp_zoom
+        beq _mgp_commit
+        jsr mag_setptr          ; address only - no source write
+        bra _mgp_left
+_mgp_commit:
         ; 1) source image ($50000)  (mag_setptr -> PTR = $05:offset)
         jsr mag_setptr
         ldz #0
         lda mag_col
         sta [PTR],z
+_mgp_left:
         ; 2) left 1x view: if source x < MAG_SPLIT_X, write the same offset in bank 4
         lda plot_x+1
         bne _mgp_zoom
@@ -827,43 +848,69 @@ _tsm_begin:
         sta anchor_y
         lda #1
         sta tool_drag_active
+        lda #0
+        sta mag_phave           ; no rubber band drawn yet this drag
 _tsm_done:
         rts
 _tsm_active:
         lda mouse_buttons
         and tool_btn
         beq _tsm_commit         ; button released -> commit the final shape
-        ; --- HELD: live rubber-band preview, drawn into the zoom only ---
-        ; Rebuild the zoom from the (still clean) source to wipe the previous preview,
-        ; then overlay the shape with mag_preview=1 so nothing touches the source page.
-        lda #1
-        sta mag_suppress        ; mag_render must draw normally (no magnify_plot redirect)
-        jsr mag_render
-        lda #0
-        sta mag_suppress
-        lda #1
-        sta mag_preview         ; shape draw -> zoom block only
+        ; --- HELD: live rubber band in BOTH views, O(shape pixels) per frame ---
+        ; Erase last frame's shape by redrawing it in mag_erase mode (each pixel is
+        ; restored from the clean source), then draw this frame's shape with
+        ; mag_preview=1 (both views, source untouched). No full-view re-render.
         jsr tool_clip_canvas
+        jsr mag_prev_erase
         jsr tool_clamp_cursor
+        lda #1
+        sta mag_preview
         jsr tool_draw_shape_at
-        jsr tool_clip_off
         lda #0
         sta mag_preview
+        jsr tool_clip_off
+        lda cur_cx              ; remember the endpoint for the next erase
+        sta mag_pcx
+        lda cur_cx+1
+        sta mag_pcx+1
+        lda cur_cy
+        sta mag_pcy
+        lda #1
+        sta mag_phave
         rts
 _tsm_commit:
-        ; Erase the last preview (rebuild zoom from source), then commit the shape
-        ; into the source + both views.
-        lda #1
-        sta mag_suppress
-        jsr mag_render
-        lda #0
-        sta mag_suppress
+        ; Erase the last preview, then commit the shape into the source + both views.
         jsr tool_clip_canvas
+        jsr mag_prev_erase
         jsr tool_clamp_cursor
         jsr tool_draw_shape_at
         jsr tool_clip_off
         lda #0
         sta tool_drag_active
+        rts
+
+;---------------------------------------------------------------------------------------
+; mag_prev_erase - wipe the previous frame's rubber band: redraw the same shape
+; (current anchor -> saved mag_pcx/mag_pcy) with mag_erase=1, so every pixel it
+; touched is restored from the committed source in both views.
+;---------------------------------------------------------------------------------------
+mag_prev_erase:
+        lda mag_phave
+        bne +
+        rts
++       lda #0
+        sta mag_phave
+        lda mag_pcx
+        sta cur_cx
+        lda mag_pcx+1
+        sta cur_cx+1
+        lda mag_pcy
+        sta cur_cy
+        lda #1
+        sta mag_erase
+        jsr tool_draw_shape_at
+        lda #0
+        sta mag_erase
         rts
 
 ;---------------------------------------------------------------------------------------
