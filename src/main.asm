@@ -167,6 +167,10 @@ ATTIC_OVR_MENU_MB       = $80
 ATTIC_OVR_MENU_BANK     = $04
 ATTIC_OVR_MENU_ADDR     = $9000
 ATTIC_OVR_MENU_PHYS     = $8049000
+ATTIC_OVR_MAG_MB        = $80
+ATTIC_OVR_MAG_BANK      = $04
+ATTIC_OVR_MAG_ADDR      = $A000
+ATTIC_OVR_MAG_PHYS      = $804A000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0

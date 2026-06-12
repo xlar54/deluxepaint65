@@ -26,6 +26,42 @@ _mla_done:
         rts
 
 ;---------------------------------------------------------------------------------------
+; ovr_mag_ensure - make sure the magnify MODE overlay occupies the $B000 window.
+; Returns carry clear when present, carry set when the asset is missing.
+; Cheap when already loaded (one flag test) - safe to call on every arming entry.
+;---------------------------------------------------------------------------------------
+ovr_mag_ensure:
+        lda ovr_mag_loaded
+        bne _ome_ok
+        lda asset_ovr_mag_ready
+        beq _ome_missing
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_MAG_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_MODE_WINDOW_SIZE
+        .word ATTIC_OVR_MAG_ADDR
+        .byte ATTIC_OVR_MAG_BANK
+        .word OVR_MODE_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        lda #1
+        sta ovr_mag_loaded
+_ome_ok:
+        clc
+        rts
+_ome_missing:
+        sec
+        rts
+
+ovr_mag_loaded: .byte 0         ; 1 = ovr-mag currently occupies the $B000 mode window
+
+;---------------------------------------------------------------------------------------
 ; ovr_about_invoke - open the About requester overlay if the asset loaded.
 ;---------------------------------------------------------------------------------------
 ovr_about_invoke:
@@ -193,8 +229,11 @@ ovr_file_invoke:
         beq _ofi_done
 
         ; This 8KB overlay owns $A000-$BFFF, including the $B000 mode window -
-        ; deactivate any persistent mode (e.g. magnify) before loading it.
+        ; deactivate any persistent mode (e.g. magnify) before loading it, and
+        ; mark the mode window trampled so the next magnify use re-DMAs ovr-mag.
         jsr mode_leave_active
+        lda #0
+        sta ovr_mag_loaded
 
         lda #$00
         sta $D707
