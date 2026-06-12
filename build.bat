@@ -18,6 +18,7 @@ if exist target\ovr-notimpl del /q target\ovr-notimpl
 if exist target\ovr-spacing del /q target\ovr-spacing
 if exist target\ovr-symmetry del /q target\ovr-symmetry
 if exist target\ovr-text del /q target\ovr-text
+if exist target\ovr-shape del /q target\ovr-shape
 if exist target\ovr-menu del /q target\ovr-menu
 if exist target\ovr-mag del /q target\ovr-mag
 if exist target\ovr-range del /q target\ovr-range
@@ -57,6 +58,7 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-spacing.asm -l target\ovr-spacing.lbl -L target\ovr-spacing.lst -o target\ovr-spacing
 64tass.exe --cbm-prg -a src\overlays\ovr-symmetry.asm -l target\ovr-symmetry.lbl -L target\ovr-symmetry.lst -o target\ovr-symmetry
 64tass.exe --cbm-prg -a src\overlays\ovr-text.asm -l target\ovr-text.lbl -L target\ovr-text.lst -o target\ovr-text
+64tass.exe --cbm-prg -a src\overlays\ovr-shape.asm -l target\ovr-shape.lbl -L target\ovr-shape.lst -o target\ovr-shape
 if errorlevel 1 exit /b 1
 
 64tass.exe --cbm-prg -a src\overlays\ovr-menu.asm -l target\ovr-menu.lbl -L target\ovr-menu.lst -o target\ovr-menu
@@ -77,7 +79,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape
 if errorlevel 1 (
     popd
     exit /b 1

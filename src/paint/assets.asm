@@ -9,426 +9,134 @@
 ASSET_LOAD_RETRIES = 3
 
 assets_boot_load:
-        jsr asset_load_uifont
-        bcs _abl_uifont_done
+        ldx #0
+_abl_next:
+        phx
+        txa                     ; Y = X * 9 (table row offset)
+        asl
+        asl
+        asl
+        sta _abl_tmp
+        txa
+        clc
+        adc _abl_tmp
+        tay
+        ldx #0
+_abl_copy:                      ; row -> the asset_* parameter block (same
+        lda asset_dir,y         ; field order, 9 contiguous bytes)
+        sta asset_name_ptr,x
+        iny
+        inx
+        cpx #9
+        bne _abl_copy
+        jsr asset_load_to_attic
+        plx
         lda #1
-        sta asset_uifont_ready
-        bra _abl_about
-_abl_uifont_done:
+        bcc _abl_flag           ; carry clear = loaded
         lda #0
-        sta asset_uifont_ready
-_abl_about:
-        jsr asset_load_ovr_about
-        bcs _abl_about_failed
-        lda #1
-        sta asset_ovr_about_ready
-        bra _abl_filltype
-_abl_about_failed:
-        lda #0
-        sta asset_ovr_about_ready
-_abl_filltype:
-        jsr asset_load_ovr_filltype
-        bcs _abl_filltype_failed
-        lda #1
-        sta asset_ovr_filltype_ready
-        bra _abl_file
-_abl_filltype_failed:
-        lda #0
-        sta asset_ovr_filltype_ready
-_abl_file:
-        jsr asset_load_ovr_file
-        bcs _abl_file_failed
-        lda #1
-        sta asset_ovr_file_ready
-        bra _abl_flood
-_abl_file_failed:
-        lda #0
-        sta asset_ovr_file_ready
-_abl_flood:
-        jsr asset_load_ovr_flood
-        bcs _abl_flood_failed
-        lda #1
-        sta asset_ovr_flood_ready
-        bra _abl_quit
-_abl_flood_failed:
-        lda #0
-        sta asset_ovr_flood_ready
-_abl_quit:
-        jsr asset_load_ovr_quit
-        bcs _abl_quit_failed
-        lda #1
-        sta asset_ovr_quit_ready
-        bra _abl_flip
-_abl_quit_failed:
-        lda #0
-        sta asset_ovr_quit_ready
-_abl_flip:
-        jsr asset_load_ovr_flip
-        bcs _abl_flip_failed
-        lda #1
-        sta asset_ovr_flip_ready
-        bra _abl_notimpl
-_abl_flip_failed:
-        lda #0
-        sta asset_ovr_flip_ready
-_abl_notimpl:
-        jsr asset_load_ovr_notimpl
-        bcs _abl_notimpl_failed
-        lda #1
-        sta asset_ovr_notimpl_ready
-        bra _abl_spacing
-_abl_notimpl_failed:
-        lda #0
-        sta asset_ovr_notimpl_ready
-_abl_spacing:
-        jsr asset_load_ovr_spacing
-        bcs _abl_spacing_failed
-        lda #1
-        sta asset_ovr_spacing_ready
-        bra _abl_menu
-_abl_spacing_failed:
-        lda #0
-        sta asset_ovr_spacing_ready
-_abl_menu:
-        jsr asset_load_ovr_menu
-        bcs _abl_menu_failed
-        lda #1
-        sta asset_ovr_menu_ready
-        bra _abl_mag
-_abl_menu_failed:
-        lda #0
-        sta asset_ovr_menu_ready
-_abl_mag:
-        jsr asset_load_ovr_mag
-        bcs _abl_mag_failed
-        lda #1
-        sta asset_ovr_mag_ready
-        bra _abl_range
-_abl_mag_failed:
-        lda #0
-        sta asset_ovr_mag_ready
-_abl_range:
-        jsr asset_load_ovr_range
-        bcs _abl_range_failed
-        lda #1
-        sta asset_ovr_range_ready
-        bra _abl_symm
-_abl_range_failed:
-        lda #0
-        sta asset_ovr_range_ready
-_abl_symm:
-        jsr asset_load_ovr_symm
-        bcs _abl_symm_failed
-        lda #1
-        sta asset_ovr_symm_ready
-        bra _abl_text
-_abl_symm_failed:
-        lda #0
-        sta asset_ovr_symm_ready
-_abl_text:
-        jsr asset_load_ovr_text
-        bcs _abl_text_failed
-        lda #1
-        sta asset_ovr_text_ready
+_abl_flag:
+        sta asset_uifont_ready,x ; ready flags are one contiguous array, in
+        inx                      ; the same order as the table rows
+        cpx #ASSET_COUNT
+        bne _abl_next
         rts
-_abl_text_failed:
-        lda #0
-        sta asset_ovr_text_ready
-        rts
+_abl_tmp: .byte 0
 
-asset_load_uifont:
-        lda #<uifont_name
-        sta asset_name_ptr
-        lda #>uifont_name
-        sta asset_name_ptr+1
-        lda #uifont_name_end - uifont_name
-        sta asset_name_len
-        lda #<UI_FONT_ASSET_SIZE
-        sta asset_size
-        lda #>UI_FONT_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_UI_FONT_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_UI_FONT_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_UI_FONT_BANK
-        sta asset_dst_bank
-        lda #ATTIC_UI_FONT_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+ASSET_COUNT = 15
 
-asset_load_ovr_about:
-        lda #<ovr_about_name
-        sta asset_name_ptr
-        lda #>ovr_about_name
-        sta asset_name_ptr+1
-        lda #ovr_about_name_end - ovr_about_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_ABOUT_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_ABOUT_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_ABOUT_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_ABOUT_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+; One 9-byte row per asset: name ptr (2), name len (1), byte count (2),
+; Attic destination addr (2), bank (1), megabyte (1). Row order MUST match
+; the asset_*_ready flag block at the end of this file.
+asset_dir:
+        .word uifont_name
+        .byte uifont_name_end - uifont_name
+        .word UI_FONT_ASSET_SIZE
+        .word ATTIC_UI_FONT_ADDR
+        .byte ATTIC_UI_FONT_BANK, ATTIC_UI_FONT_MB
 
-asset_load_ovr_filltype:
-        lda #<ovr_filltype_name
-        sta asset_name_ptr
-        lda #>ovr_filltype_name
-        sta asset_name_ptr+1
-        lda #ovr_filltype_name_end - ovr_filltype_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_FILLTYPE_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_FILLTYPE_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_FILLTYPE_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_FILLTYPE_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_about_name
+        .byte ovr_about_name_end - ovr_about_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_ABOUT_ADDR
+        .byte ATTIC_OVR_ABOUT_BANK, ATTIC_OVR_ABOUT_MB
 
-asset_load_ovr_file:
-        lda #<ovr_file_name
-        sta asset_name_ptr
-        lda #>ovr_file_name
-        sta asset_name_ptr+1
-        lda #ovr_file_name_end - ovr_file_name
-        sta asset_name_len
-        lda #<OVR_FILE_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_FILE_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_FILE_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_FILE_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_FILE_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_FILE_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_filltype_name
+        .byte ovr_filltype_name_end - ovr_filltype_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_FILLTYPE_ADDR
+        .byte ATTIC_OVR_FILLTYPE_BANK, ATTIC_OVR_FILLTYPE_MB
 
-asset_load_ovr_flood:
-        lda #<ovr_flood_name
-        sta asset_name_ptr
-        lda #>ovr_flood_name
-        sta asset_name_ptr+1
-        lda #ovr_flood_name_end - ovr_flood_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_FLOOD_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_FLOOD_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_FLOOD_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_FLOOD_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_file_name
+        .byte ovr_file_name_end - ovr_file_name
+        .word OVR_FILE_ASSET_SIZE
+        .word ATTIC_OVR_FILE_ADDR
+        .byte ATTIC_OVR_FILE_BANK, ATTIC_OVR_FILE_MB
 
-asset_load_ovr_quit:
-        lda #<ovr_quit_name
-        sta asset_name_ptr
-        lda #>ovr_quit_name
-        sta asset_name_ptr+1
-        lda #ovr_quit_name_end - ovr_quit_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_QUIT_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_QUIT_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_QUIT_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_QUIT_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_flood_name
+        .byte ovr_flood_name_end - ovr_flood_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_FLOOD_ADDR
+        .byte ATTIC_OVR_FLOOD_BANK, ATTIC_OVR_FLOOD_MB
 
-asset_load_ovr_flip:
-        lda #<ovr_flip_name
-        sta asset_name_ptr
-        lda #>ovr_flip_name
-        sta asset_name_ptr+1
-        lda #ovr_flip_name_end - ovr_flip_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_FLIP_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_FLIP_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_FLIP_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_FLIP_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_quit_name
+        .byte ovr_quit_name_end - ovr_quit_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_QUIT_ADDR
+        .byte ATTIC_OVR_QUIT_BANK, ATTIC_OVR_QUIT_MB
 
-asset_load_ovr_notimpl:
-        lda #<ovr_notimpl_name
-        sta asset_name_ptr
-        lda #>ovr_notimpl_name
-        sta asset_name_ptr+1
-        lda #ovr_notimpl_name_end - ovr_notimpl_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_NOTIMPL_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_NOTIMPL_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_NOTIMPL_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_NOTIMPL_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_flip_name
+        .byte ovr_flip_name_end - ovr_flip_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_FLIP_ADDR
+        .byte ATTIC_OVR_FLIP_BANK, ATTIC_OVR_FLIP_MB
 
-asset_load_ovr_spacing:
-        lda #<ovr_spacing_name
-        sta asset_name_ptr
-        lda #>ovr_spacing_name
-        sta asset_name_ptr+1
-        lda #ovr_spacing_name_end - ovr_spacing_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_SPACING_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_SPACING_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_SPACING_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_SPACING_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_notimpl_name
+        .byte ovr_notimpl_name_end - ovr_notimpl_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_NOTIMPL_ADDR
+        .byte ATTIC_OVR_NOTIMPL_BANK, ATTIC_OVR_NOTIMPL_MB
 
-asset_load_ovr_symm:
-        lda #<ovr_symm_name
-        sta asset_name_ptr
-        lda #>ovr_symm_name
-        sta asset_name_ptr+1
-        lda #ovr_symm_name_end - ovr_symm_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_SYMM_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_SYMM_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_SYMM_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_SYMM_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_spacing_name
+        .byte ovr_spacing_name_end - ovr_spacing_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_SPACING_ADDR
+        .byte ATTIC_OVR_SPACING_BANK, ATTIC_OVR_SPACING_MB
 
-asset_load_ovr_text:
-        lda #<ovr_text_name
-        sta asset_name_ptr
-        lda #>ovr_text_name
-        sta asset_name_ptr+1
-        lda #ovr_text_name_end - ovr_text_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_TEXT_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_TEXT_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_TEXT_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_TEXT_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_menu_name
+        .byte ovr_menu_name_end - ovr_menu_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_MENU_ADDR
+        .byte ATTIC_OVR_MENU_BANK, ATTIC_OVR_MENU_MB
 
-asset_load_ovr_menu:
-        lda #<ovr_menu_name
-        sta asset_name_ptr
-        lda #>ovr_menu_name
-        sta asset_name_ptr+1
-        lda #ovr_menu_name_end - ovr_menu_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_MENU_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_MENU_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_MENU_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_MENU_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_mag_name
+        .byte ovr_mag_name_end - ovr_mag_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_MAG_ADDR
+        .byte ATTIC_OVR_MAG_BANK, ATTIC_OVR_MAG_MB
 
-asset_load_ovr_mag:
-        lda #<ovr_mag_name
-        sta asset_name_ptr
-        lda #>ovr_mag_name
-        sta asset_name_ptr+1
-        lda #ovr_mag_name_end - ovr_mag_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_MAG_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_MAG_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_MAG_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_MAG_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_range_name
+        .byte ovr_range_name_end - ovr_range_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_RANGE_ADDR
+        .byte ATTIC_OVR_RANGE_BANK, ATTIC_OVR_RANGE_MB
 
-asset_load_ovr_range:
-        lda #<ovr_range_name
-        sta asset_name_ptr
-        lda #>ovr_range_name
-        sta asset_name_ptr+1
-        lda #ovr_range_name_end - ovr_range_name
-        sta asset_name_len
-        lda #<OVR_ASSET_SIZE
-        sta asset_size
-        lda #>OVR_ASSET_SIZE
-        sta asset_size+1
-        lda #<ATTIC_OVR_RANGE_ADDR
-        sta asset_dst_addr
-        lda #>ATTIC_OVR_RANGE_ADDR
-        sta asset_dst_addr+1
-        lda #ATTIC_OVR_RANGE_BANK
-        sta asset_dst_bank
-        lda #ATTIC_OVR_RANGE_MB
-        sta asset_dst_mb
-        jmp asset_load_to_attic
+        .word ovr_symm_name
+        .byte ovr_symm_name_end - ovr_symm_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_SYMM_ADDR
+        .byte ATTIC_OVR_SYMM_BANK, ATTIC_OVR_SYMM_MB
+
+        .word ovr_text_name
+        .byte ovr_text_name_end - ovr_text_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_TEXT_ADDR
+        .byte ATTIC_OVR_TEXT_BANK, ATTIC_OVR_TEXT_MB
+
+        .word ovr_shape_name
+        .byte ovr_shape_name_end - ovr_shape_name
+        .word OVR_ASSET_SIZE
+        .word ATTIC_OVR_SHAPE_ADDR
+        .byte ATTIC_OVR_SHAPE_BANK, ATTIC_OVR_SHAPE_MB
 
 ;---------------------------------------------------------------------------------------
 ; asset_load_to_attic
@@ -553,6 +261,10 @@ ovr_text_name:
         .text "ovr-text"
 ovr_text_name_end:
 
+ovr_shape_name:
+        .text "ovr-shape"
+ovr_shape_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -574,3 +286,4 @@ asset_ovr_mag_ready:    .byte 0
 asset_ovr_range_ready:  .byte 0
 asset_ovr_symm_ready:   .byte 0
 asset_ovr_text_ready:   .byte 0
+asset_ovr_shape_ready:  .byte 0

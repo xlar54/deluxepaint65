@@ -184,6 +184,10 @@ ATTIC_OVR_TEXT_MB       = $80
 ATTIC_OVR_TEXT_BANK     = $04
 ATTIC_OVR_TEXT_ADDR     = $D000
 ATTIC_OVR_TEXT_PHYS     = $804D000
+ATTIC_OVR_SHAPE_MB      = $80
+ATTIC_OVR_SHAPE_BANK    = $04
+ATTIC_OVR_SHAPE_ADDR    = $E000
+ATTIC_OVR_SHAPE_PHYS    = $804E000
 ATTIC_MIXLUT_MB         = $80
 ATTIC_MIXLUT_BANK       = $05
 ATTIC_MIXLUT_ADDR       = $0000
@@ -248,14 +252,13 @@ main:
         jsr set_screen_mode
         jsr restore_default_palette     ; standard 16 colours visible as 0..15
         jsr canvas_mode_init            ; active canvas mode descriptor = Lo-Res FCM8
-        jsr mixlut_build                ; Blend/Smooth/Mix colour-average table
 
         lda #$00
         sta BORDERCOL
         sta BACKCOL
 
-        ; Paint state + UI.
-        jsr paint_state_init
+        ; Paint state + UI (defaults + mix LUT live in ovr-text's boot entry).
+        jsr ovr_text_boot
         jsr panel_save_all              ; capture the page strips beneath the chrome
         jsr ui_draw                     ; DeluxePaint chrome (titlebar, toolbox, palette)
         jsr mouse_init

@@ -17,6 +17,7 @@
 
         jmp oxt_handler
         jmp oxt_hide
+        jmp oxt_boot
 
 oxt_handler:
         ; left/right click in the canvas (re)places the text cursor
@@ -434,6 +435,215 @@ gl_basey:         .byte 0
 gl_row:           .byte 0
 gl_col:           .byte 0
 gl_bits:          .byte 0
+
+;---------------------------------------------------------------------------------------
+; Boot entry (+6): one-shot init evicted from the resident. Called once from
+; main boot (after assets_boot_load parked this overlay), and again on a soft
+; RUN re-entry - the loader runs first either way.
+;---------------------------------------------------------------------------------------
+oxt_boot:
+        jsr paint_state_init
+        jmp mixlut_build
+
+paint_state_init:
+        lda #4                  ; foreground = white (grey-ramp top)
+        sta cur_fg
+        sta draw_color          ; current draw colour (left=fg / right=bg)
+        lda #0                  ; background = black
+        sta cur_bg
+        lda #TOOL_DFREEHAND
+        sta cur_tool
+        lda #0
+        sta grid_on
+        sta sym_on
+        sta sym_mode
+        sta sym_place
+        sta mag_on
+        sta bar_hidden
+        sta tools_hidden
+        lda #1
+        sta sym_order
+        lda #<(SCREEN_W/2)
+        sta sym_cx
+        lda #>(SCREEN_W/2)
+        sta sym_cx+1
+        lda #(SCREEN_H/2)
+        sta sym_cy
+        lda #TITLEBAR_H
+        sta canvas_top
+        lda #<CANVAS_X1
+        sta canvas_right
+        lda #>CANVAS_X1
+        sta canvas_right+1
+        lda #0
+        sta brush_index
+        sta brush_shape
+        sta custom_brush_valid
+        lda #1                  ; built-in brushes paint in FG = Color mode (title status)
+        sta brush_paint_mode
+        lda #0
+        sta cfreehand_fill
+        sta brushsel_poly_mode
+        lda #1                  ; default grid spacing index = 8x8
+        sta grid_spacing_idx
+        jsr grid_load_spacing
+        lda #1                  ; default airbrush nozzle = normal
+        sta air_nozzle_idx
+        jsr air_load_nozzle
+        lda #0                  ; default spacing = every pixel
+        sta spacing_mode
+        sta spacing_idx
+        sta spacing_air_idx
+        jsr spacing_load
+        lda #4                  ; default N Total table index = 40
+        sta spacing_total_idx
+        lda #40
+        sta spacing_total
+        lda #1
+        sta spacing_air_count
+        lda #FILL_TYPE_SOLID
+        sta fill_type_mode
+        sta gf_mode             ; solid fill means no gradient dispatcher
+        sta fill_type_wrap
+        sta fill_type_random
+        sta fill_type_dither
+        sta fill_type_grad
+        sta fill_type_apply
+        sta file_req_result
+        sta file_req_mode
+        sta quit_req_result
+        sta quit_requested
+        sta file_save_status
+        sta file_load_status
+        sta flip_req_result
+        sta flip_axis
+        sta color_pick_active
+        lda #8                  ; MEGA65/C64 default device
+        sta file_req_drive
+        lda #0                  ; default DPaint brush: single pixel
+        sta brush_size
+        ; clear per-tool filled/unfilled flags
+        ldx #TOOL_COUNT-1
+        lda #0
+_psi_clr:
+        sta shape_fill,x
+        dex
+        bpl _psi_clr
+        rts
+
+mixlut_build:
+        ldx #63
+_mlb_pal:
+        lda $D100,x
+        and #$0F
+        sta ml_r,x
+        lda $D200,x
+        and #$0F
+        sta ml_g,x
+        lda $D300,x
+        and #$0F
+        sta ml_b,x
+        dex
+        bpl _mlb_pal
+
+        lda #ATTIC_MIXLUT_BANK  ; PTR high half stays on the Attic LUT bank
+        sta PTR+2
+        lda #(ATTIC_MIXLUT_PHYS >> 24)
+        sta PTR+3
+        lda #0
+        sta PTR
+        sta ml_a
+_mlb_a:
+        lda ml_a
+        sta PTR+1               ; row a -> address bits 8..13
+        lda #0
+        sta ml_bcol
+_mlb_b:
+        ldx ml_a                ; target = per-channel average of a and b
+        ldy ml_bcol
+        clc
+        lda ml_r,x
+        adc ml_r,y
+        adc #1                  ; round-to-nearest: repeated truncating averages
+        lsr                     ; ratcheted every blend pass darker toward black
+        sta ml_tr
+        clc
+        lda ml_g,x
+        adc ml_g,y
+        adc #1
+        lsr
+        sta ml_tg
+        clc
+        lda ml_b,x
+        adc ml_b,y
+        adc #1
+        lsr
+        sta ml_tb
+        lda #$7F
+        sta ml_best
+        lda #0
+        sta ml_c
+_mlb_c:
+        ldx ml_c
+        lda ml_r,x
+        sec
+        sbc ml_tr
+        bcs +
+        eor #$FF
+        adc #1
++       sta ml_d
+        lda ml_g,x
+        sec
+        sbc ml_tg
+        bcs +
+        eor #$FF
+        adc #1
++       clc
+        adc ml_d
+        sta ml_d
+        lda ml_b,x
+        sec
+        sbc ml_tb
+        bcs +
+        eor #$FF
+        adc #1
++       clc
+        adc ml_d
+        cmp ml_best
+        bcs _mlb_next
+        sta ml_best
+        lda ml_c
+        sta ml_pick
+_mlb_next:
+        inc ml_c
+        lda ml_c
+        cmp #64
+        bne _mlb_c
+        ldz ml_bcol             ; entry [a*256 + b] in the Attic table
+        lda ml_pick
+        sta [PTR],z
+        inc ml_bcol
+        lda ml_bcol
+        cmp #64
+        bne _mlb_b
+        inc ml_a
+        lda ml_a
+        cmp #64
+        bne _mlb_a
+        rts
+
+ml_r:           .fill 64, 0     ; linear 4-bit palette shadow (entries 0-63)
+ml_g:           .fill 64, 0
+ml_b:           .fill 64, 0
+ml_a:           .byte 0
+ml_bcol:        .byte 0
+ml_c:           .byte 0
+ml_tr:          .byte 0
+ml_tg:          .byte 0
+ml_tb:          .byte 0
+ml_d:           .byte 0
+ml_best:        .byte 0
+ml_pick:        .byte 0
 
         .cerror * > OVR_WINDOW_ADDR + OVR_WINDOW_SIZE, "text overlay exceeds OVR_WINDOW_SIZE"
         .fill OVR_WINDOW_ADDR + OVR_WINDOW_SIZE - *, 0

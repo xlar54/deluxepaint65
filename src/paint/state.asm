@@ -83,94 +83,9 @@ FILE_DIR_NAME_MAX    = 16
 FILE_DIR_ENTRY_LEN   = FILE_DIR_NAME_MAX + 1
 
 ;---------------------------------------------------------------------------------------
-; paint_state_init - establish defaults
+; paint_state_init moved to ovr-text's boot entry (runs once at boot via
+; ovr_text_boot; a soft RUN reloads the overlays first, so re-init still works).
 ;---------------------------------------------------------------------------------------
-paint_state_init:
-        lda #4                  ; foreground = white (grey-ramp top)
-        sta cur_fg
-        sta draw_color          ; current draw colour (left=fg / right=bg)
-        lda #0                  ; background = black
-        sta cur_bg
-        lda #TOOL_DFREEHAND
-        sta cur_tool
-        lda #0
-        sta grid_on
-        sta sym_on
-        sta sym_mode
-        sta sym_place
-        sta mag_on
-        sta bar_hidden
-        sta tools_hidden
-        lda #1
-        sta sym_order
-        lda #<(SCREEN_W/2)
-        sta sym_cx
-        lda #>(SCREEN_W/2)
-        sta sym_cx+1
-        lda #(SCREEN_H/2)
-        sta sym_cy
-        lda #TITLEBAR_H
-        sta canvas_top
-        lda #<CANVAS_X1
-        sta canvas_right
-        lda #>CANVAS_X1
-        sta canvas_right+1
-        lda #0
-        sta brush_index
-        sta brush_shape
-        sta custom_brush_valid
-        lda #1                  ; built-in brushes paint in FG = Color mode (title status)
-        sta brush_paint_mode
-        lda #0
-        sta cfreehand_fill
-        sta brushsel_poly_mode
-        lda #1                  ; default grid spacing index = 8x8
-        sta grid_spacing_idx
-        jsr grid_load_spacing
-        lda #1                  ; default airbrush nozzle = normal
-        sta air_nozzle_idx
-        jsr air_load_nozzle
-        lda #0                  ; default spacing = every pixel
-        sta spacing_mode
-        sta spacing_idx
-        sta spacing_air_idx
-        jsr spacing_load
-        lda #4                  ; default N Total table index = 40
-        sta spacing_total_idx
-        lda #40
-        sta spacing_total
-        lda #1
-        sta spacing_air_count
-        lda #FILL_TYPE_SOLID
-        sta fill_type_mode
-        sta gf_mode             ; solid fill means no gradient dispatcher
-        sta fill_type_wrap
-        sta fill_type_random
-        sta fill_type_dither
-        sta fill_type_grad
-        sta fill_type_apply
-        sta file_req_result
-        sta file_req_mode
-        sta quit_req_result
-        sta quit_requested
-        sta file_save_status
-        sta file_load_status
-        sta flip_req_result
-        sta flip_axis
-        sta color_pick_active
-        lda #8                  ; MEGA65/C64 default device
-        sta file_req_drive
-        lda #0                  ; default DPaint brush: single pixel
-        sta brush_size
-        ; clear per-tool filled/unfilled flags
-        ldx #TOOL_COUNT-1
-        lda #0
-_psi_clr:
-        sta shape_fill,x
-        dex
-        bpl _psi_clr
-        rts
-
 ;---------------------------------------------------------------------------------------
 ; State variables
 ;---------------------------------------------------------------------------------------

@@ -42,7 +42,7 @@ Colour RAM is always addressed as **`$FF80000`** (32-bit, full 32K) — never `$
 | `$8010000` | Undo page (one full framebuffer) |
 | `$8020000` | Custom brush capture (row-major pixels) |
 | `$8030000` | Modal save-under scratch (menus/requesters) |
-| `$8040000`+ | Overlay PRG slots, 4KB apart: about `$0000`, fill `$1000`, file `$2000` (8KB), flood `$4000`, quit `$5000`, flip `$6000`, notimpl `$7000`, spacing `$8000`, menu `$9000`, mag `$A000`, range `$B000`, symmetry `$C000` (sine table at +`$E00`, read in place by the resident rotation engine), text `$D000` (transient: DMA'd per keystroke/blink, RTSes back) |
+| `$8040000`+ | Overlay PRG slots, 4KB apart: about `$0000`, fill `$1000`, file `$2000` (8KB), flood `$4000`, quit `$5000`, flip `$6000`, notimpl `$7000`, spacing `$8000`, menu `$9000`, mag `$A000`, range `$B000`, symmetry `$C000` (sine table at +`$E00`, read in place by the resident rotation engine), text `$D000` (transient: DMA'd per keystroke/blink, RTSes back; also hosts the boot-init entry), shape `$E000` (transient: rotated-ellipse renderer) |
 
 ## Overlay system (the central architecture)
 

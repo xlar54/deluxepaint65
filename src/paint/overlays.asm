@@ -213,6 +213,42 @@ ovr_text_hide:
 _otxh_done:
         rts
 
+ovr_text_boot:
+        lda asset_ovr_text_ready
+        beq _otxb_done
+        jsr ovr_text_dma
+        jmp OVR_WINDOW_ADDR+6
+_otxb_done:
+        rts
+
+; draw_ellipse_rotated - resident front for ovr-shape (the 32-vertex rotated
+; renderer was evicted). The carry input (clear=outline / set=filled) passes
+; through untouched - nothing here disturbs it. Missing asset degrades to the
+; unrotated ellipse.
+draw_ellipse_rotated:
+        lda asset_ovr_shape_ready
+        beq _der_fallback
+        jsr ovr_shape_dma
+        jmp OVR_WINDOW_ADDR
+_der_fallback:
+        jmp draw_ellipse
+
+ovr_shape_dma:
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_SHAPE_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_SHAPE_ADDR
+        .byte ATTIC_OVR_SHAPE_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+        rts
+
 ovr_text_dma:
         lda #$00
         sta $D707
