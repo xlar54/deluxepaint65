@@ -175,7 +175,7 @@ mag_divider:
         sta rect_w+1
         lda #(SCREEN_H-CANVAS_Y0)
         sta rect_h
-        lda #1
+        lda #4                  ; white divider
         sta rect_col
         lda #0
         sta rect_grad
@@ -228,7 +228,7 @@ _mp_nores:
         sta rect_w+1
         lda mag_viewh
         sta rect_h
-        lda #1
+        lda #4                  ; white pick rectangle
         sta rect_col
         lda #0
         sta rect_grad
@@ -571,6 +571,12 @@ mag_handle_impl:
         jsr th_normal
         bra _mh_restore
 _mh_shape:
+        lda cur_tool            ; the polygon is a multi-click vertex tool, not an
+        cmp #TOOL_POLYGON       ; anchor-drag shape - give it its own magnify flow
+        bne _mh_shape2
+        jsr th_poly_mag
+        bra _mh_restore
+_mh_shape2:
         jsr th_shape_mag
 _mh_restore:
         lda #1
@@ -586,8 +592,12 @@ _mh_done:
 _mh_outside:
         ; If a magnify shape drag releases outside the canvas, erase its rubber
         ; band and cancel it here. Otherwise the next in-canvas click can commit
-        ; from a stale anchor.
+        ; from a stale anchor. The multi-click polygon is exempt: no button is
+        ; held between its clicks, so off-canvas trips must not cancel it.
         lda tool_drag_active
+        beq _mh_done
+        lda cur_tool
+        cmp #TOOL_POLYGON
         beq _mh_done
         lda mouse_buttons
         and tool_btn
@@ -1072,6 +1082,147 @@ _msp_sh:
         sta PTR+2
         lda #0
         sta PTR+3
+        rts
+
+;---------------------------------------------------------------------------------------
+; th_poly_mag - the multi-click vertex polygon inside magnify. Mirrors th_polygon
+; (click adds vertices; click near the origin or SPACE with >= 3 closes; ESC
+; cancels; 32-vertex cap) but the preview rides the rubber-band machinery: every
+; frame last frame's chords+rubber are wiped in mag_erase mode and redrawn with
+; mag_preview, so NOTHING touches the source until the polygon closes. The close
+; goes through the normal tool_polygon_commit, whose draws commit through the
+; magnify redirect into the source and both views.
+;---------------------------------------------------------------------------------------
+th_poly_mag:
+        lda tool_drag_active
+        bne _tpm_active
+        lda mouse_left_click
+        beq _tpm_chkr
+        lda #MOUSE_BUTTON_LEFT
+        sta tool_btn
+        lda cur_fg
+        sta draw_color
+        bra _tpm_begin
+_tpm_chkr:
+        lda mouse_right_click
+        beq _tpm_done
+        lda #MOUSE_BUTTON_RIGHT
+        sta tool_btn
+        lda cur_bg
+        sta draw_color
+_tpm_begin:
+        ; tool_polygon_begin minus the page snapshot ($50000 is the magnify
+        ; source) and minus undo_capture (a no-op while mag_on anyway)
+        jsr tool_clamp_cursor
+        ldx #TOOL_POLYGON
+        lda shape_fill,x
+        sta pg_filled_mode
+        lda cur_cx
+        sta anchor_x
+        sta poly_vx
+        lda cur_cx+1
+        sta anchor_x+1
+        sta poly_vx+1
+        lda cur_cy
+        sta anchor_y
+        sta poly_vy
+        lda #1
+        sta tool_drag_active
+        sta pg_count
+        lda #0
+        sta mag_phave
+_tpm_done:
+        rts
+
+_tpm_active:
+        jsr tool_clip_canvas
+        jsr tpm_wipe            ; last frame's chords+rubber off the views
+        jsr tool_clamp_cursor
+
+        lda KEY_ASCII
+        beq _tpm_mouse
+        cmp #$1B                ; ESC cancels - nothing was committed
+        beq _tpm_esc
+        cmp #$20                ; SPACE completes the polygon back to origin
+        beq _tpm_space
+        cmp #$A0
+        bne _tpm_mouse
+_tpm_space:
+        lda #0
+        sta KEY_ASCII
+        lda pg_filled_mode
+        beq _tpm_spc2
+        lda cur_fg              ; filled polygon completes with FG fill
+        sta draw_color
+_tpm_spc2:
+        lda pg_count
+        cmp #3
+        bcc _tpm_draw
+        jmp tool_polygon_commit
+_tpm_esc:
+        lda #0
+        sta KEY_ASCII
+        sta tool_drag_active
+        sta pg_count
+        sta pg_filled_mode
+        jmp tool_clip_off
+
+_tpm_mouse:
+        lda mouse_left_click
+        ora mouse_right_click
+        beq _tpm_draw
+        lda pg_count
+        cmp #3
+        bcc _tpm_add
+        jsr tool_polygon_at_origin
+        bcs _tpm_commit
+_tpm_add:
+        lda pg_count
+        cmp #32
+        bcs _tpm_commit
+        jsr tool_polygon_add_cur
+        bra _tpm_draw
+_tpm_commit:
+        lda pg_count
+        cmp #3
+        bcc _tpm_draw
+        jmp tool_polygon_commit
+
+_tpm_draw:
+        lda #1
+        sta mag_preview         ; chords live in the views only until the close
+        jsr tool_polygon_draw_preview
+        lda #0
+        sta mag_preview
+        lda cur_cx              ; remember the rubber endpoint for the next wipe
+        sta mag_pcx
+        lda cur_cx+1
+        sta mag_pcx+1
+        lda cur_cy
+        sta mag_pcy
+        lda #1
+        sta mag_phave
+        jmp tool_clip_off
+
+; tpm_wipe - redraw last frame's preview in erase mode (rubber endpoint = the
+; saved cursor) so every pixel it touched is restored from the source.
+tpm_wipe:
+        lda mag_phave
+        bne +
+        rts
++       lda #0
+        sta mag_phave
+        lda mag_pcx
+        sta cur_cx
+        lda mag_pcx+1
+        sta cur_cx+1
+        lda mag_pcy
+        sta cur_cy
+        lda #1
+        sta mag_erase
+        jsr tool_polygon_draw_preview
+        lda #0
+        sta mag_erase
         rts
 
 ;---------------------------------------------------------------------------------------
