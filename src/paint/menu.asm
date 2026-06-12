@@ -36,6 +36,8 @@ CMD_MODE_MATTE  = 8
 CMD_MODE_COLOR  = 9
 CMD_MODE_REPLC  = 10
 CMD_MODE_SMEAR  = 11
+CMD_MODE_SHADE  = 12
+CMD_MODE_CYCLE  = 13
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -67,6 +69,8 @@ s_color_mode:   .text "Color", 0
 s_matte:        .text "Matte", 0
 s_replc:        .text "Replc", 0
 s_smear:        .text "Smear", 0
+s_shade:        .text "Shade", 0
+s_cycle:        .text "Cycle", 0
 s_file_saved:   .text "Saved", 0
 s_file_loaded:  .text "Loaded", 0
 s_file_deleted: .text "Deleted", 0
@@ -230,7 +234,19 @@ menu_shortcut_update:
         beq _msu_replc
         cmp #$F4                ; F4 = Mode>Smear
         beq _msu_smear
+        cmp #$F5                ; F5 = Mode>Shade
+        beq _msu_shade
+        cmp #$F7                ; F7 = Mode>Cycle
+        beq _msu_cycle
         rts
+_msu_shade:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_shade
+_msu_cycle:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_cycle
 _msu_replc:
         lda #0
         sta KEY_ASCII
@@ -363,8 +379,16 @@ _md_chk_replc:
         jmp menu_set_mode_replc
 _md_chk_smear:
         cmp #CMD_MODE_SMEAR
-        bne _md_done
+        bne _md_chk_shade
         jmp menu_set_mode_smear
+_md_chk_shade:
+        cmp #CMD_MODE_SHADE
+        bne _md_chk_cycle
+        jmp menu_set_mode_shade
+_md_chk_cycle:
+        cmp #CMD_MODE_CYCLE
+        bne _md_done
+        jmp menu_set_mode_cycle
 _md_done:
         rts
 
@@ -396,6 +420,20 @@ menu_set_mode_smear:
         sta brush_paint_mode
         lda #<s_smear
         ldx #>s_smear
+        jmp menu_update_title_status
+menu_set_mode_shade:
+        lda #BPM_SHADE
+        sta brush_paint_mode
+        lda #<s_shade
+        ldx #>s_shade
+        jmp menu_update_title_status
+menu_set_mode_cycle:
+        lda #BPM_CYCLE
+        sta brush_paint_mode
+        lda #0                  ; restart the cycle at the range's low colour
+        sta cyc_color
+        lda #<s_cycle
+        ldx #>s_cycle
         jmp menu_update_title_status
 
 menu_quit_request:

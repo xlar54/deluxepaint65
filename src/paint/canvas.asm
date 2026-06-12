@@ -232,11 +232,19 @@ _bsy_dec:
 ; brush_dab - lay the selected built-in/custom brush at (dab_x, dab_y).
 ;---------------------------------------------------------------------------------------
 brush_dab:
-        lda brush_paint_mode    ; Smear (F4) replaces the whole dab pipeline:
-        cmp #BPM_SMEAR          ; the brush drags canvas colours, paints none
+        lda brush_paint_mode
+        cmp #BPM_SMEAR          ; Smear (F4): the brush drags canvas colours
         bne _bd_notsmear
         jmp smear_dab
 _bd_notsmear:
+        cmp #BPM_SHADE          ; Shade (F5): step range colours under the brush
+        bne _bd_notshade
+        jmp shade_dab
+_bd_notshade:
+        cmp #BPM_CYCLE          ; Cycle (F7): advance the cycle colour, then paint
+        bne _bd_dispatch
+        jsr cycle_advance_color
+_bd_dispatch:
         lda brush_shape
         cmp #BRUSH_CUSTOM
         beq _bd_custom
@@ -387,9 +395,15 @@ _cbd_col:
         cmp custom_brush_trans
         beq _cbd_skip
         lda brush_paint_mode
-        cmp #BPM_COLOR          ; Color (F2): the brush SHAPE in the current FG;
+        cmp #BPM_COLOR          ; Color (F2): the brush SHAPE in the current FG
+        beq _cbd_fg
+        cmp #BPM_CYCLE          ; Cycle (F7): the shape in the cycling colour
         bne _cbd_draw           ; Matte (F1) and others keep the brush colours
+        lda draw_color
+        bra _cbd_setcol
+_cbd_fg:
         lda cur_fg
+_cbd_setcol:
         sta cb_colval
 _cbd_draw:
         lda cb_px
@@ -703,6 +717,8 @@ bd_plus_dy:     .byte $00, $00, $00, $FF, $01
 ; through the redirect. Writes are clipped by the caller's canvas clip window.
 ;=======================================================================================
 smear_dab:
+        lda #0
+        sta sm_mode             ; per-pixel op = smear copy
         ; delta = dab - previous dab; remember the new position
         sec
         lda dab_x
@@ -738,15 +754,15 @@ _sm_fresh:
         lda #0
         sta sm_dx
         sta sm_dy
-        bra _sm_shape
+        bra sm_shape_walk
 _sm_chky:
         lda sm_dy
         cmp #3
-        bcc _sm_shape           ; 0..2
+        bcc sm_shape_walk           ; 0..2
         cmp #$FE
-        bcs _sm_shape           ; -1/-2
+        bcs sm_shape_walk           ; -1/-2
         bra _sm_fresh
-_sm_shape:
+sm_shape_walk:
         lda brush_shape
         cmp #BRUSH_CUSTOM
         beq _sm_custom
@@ -785,7 +801,7 @@ _smq_col:
         lda sm_y0
         adc sm_j
         sta sm_cy
-        jsr sm_copy_pixel
+        jsr sm_pixel_op
         inc sm_i
         lda sm_i
         cmp sm_side
@@ -844,7 +860,7 @@ _smc_col:
         sta sm_cx+1
         lda cb_py
         sta sm_cy
-        jsr sm_copy_pixel
+        jsr sm_pixel_op
 _smc_skip:
         inc cb_px
         bne +
@@ -862,8 +878,16 @@ _smc_skip:
         bne _smc_row
         rts
 
-; sm_copy_pixel - canvas[sm_cx,sm_cy] = canvas[sm_cx - sm_dx, sm_cy - sm_dy].
-; Skips the copy when the source falls outside the canvas (edges do not smear).
+; sm_pixel_op - per-footprint-pixel operation, selected by sm_mode:
+;   0 = smear copy: canvas[sm_cx,sm_cy] = canvas[sm_cx - sm_dx, sm_cy - sm_dy]
+;       (skipped when the source falls outside the canvas - edges do not smear)
+;   1 = shade step: a range colour at (sm_cx,sm_cy) moves one step up (left button)
+;       or down (right button) within the selected range, saturating at the ends
+sm_pixel_op:
+        lda sm_mode
+        beq sm_copy_pixel
+        jmp sm_shade_pixel
+
 sm_copy_pixel:
         ; source x = sm_cx - sign-extended sm_dx
         ldx #0
@@ -940,3 +964,119 @@ sm_j:           .byte 0
 sm_cx:          .word 0         ; current footprint pixel
 sm_cy:          .byte 0
 sm_col:         .byte 0
+sm_mode:        .byte 0         ; 0 = smear copy, 1 = shade step
+
+;=======================================================================================
+; shade_dab - Mode>Shade (F5): walk the brush footprint stepping range colours.
+; No stroke delta needed; reuses the smear footprint walkers via sm_mode=1.
+;=======================================================================================
+shade_dab:
+        ldx cur_range
+        bmi _shd_done           ; no range selected
+        cpx #RANGE_COUNT
+        bcs _shd_done
+        lda range_lo,x
+        cmp range_hi,x
+        bcs _shd_done           ; empty range
+        lda #1
+        sta sm_mode
+        jmp sm_shape_walk
+_shd_done:
+        rts
+
+; sm_shade_pixel - the per-pixel shade step (called from sm_pixel_op)
+sm_shade_pixel:
+        lda sm_cx
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
+        lda sm_cy
+        sta plot_y
+        jsr get_pixel           ; A = colour under the brush
+        ldx cur_range
+        cmp range_lo,x
+        bcc _ssp_done           ; outside the range: untouched (manual)
+        cmp range_hi,x
+        beq _ssp_in
+        bcs _ssp_done
+_ssp_in:
+        tay
+        lda mouse_buttons
+        and #MOUSE_BUTTON_RIGHT
+        bne _ssp_down
+        tya                     ; left button: next-higher, saturate at hi
+        cmp range_hi,x
+        bcs _ssp_done
+        iny
+        bra _ssp_store
+_ssp_down:
+        tya                     ; right button: next-lower, saturate at lo
+        cmp range_lo,x
+        beq _ssp_done
+        dey
+_ssp_store:
+        sty plot_col            ; plot_x/y still hold the pixel position
+        jsr canvas_plot
+_ssp_done:
+        rts
+
+;=======================================================================================
+; cycle_advance_color - Mode>Cycle (F7): one range step per dab -> draw_color.
+; Plain colour when no range is selected or the FG is outside it (manual).
+;=======================================================================================
+cycle_advance_color:
+        ldx cur_range
+        bmi _cac_done
+        cpx #RANGE_COUNT
+        bcs _cac_done
+        lda range_lo,x
+        cmp range_hi,x
+        bcs _cac_done           ; empty range
+        lda cur_fg
+        cmp range_lo,x
+        bcc _cac_done
+        cmp range_hi,x
+        beq _cac_go
+        bcs _cac_done
+_cac_go:
+        lda cyc_color           ; step lo..hi inclusive, wrapping
+        cmp range_lo,x
+        bcc _cac_reset
+        cmp range_hi,x
+        bcs _cac_reset
+        inc cyc_color
+        bra _cac_set
+_cac_reset:
+        lda range_lo,x
+        sta cyc_color
+_cac_set:
+        lda cyc_color
+        sta draw_color
+_cac_done:
+        rts
+
+;=======================================================================================
+; range_select_for_fg - manual: "a range is selected if one of its members is
+; selected". The first range containing cur_fg becomes current; otherwise the
+; selection is kept (so a requester/key choice survives unrelated colour picks).
+;=======================================================================================
+range_select_for_fg:
+        ldx #0
+_rsf_loop:
+        lda range_lo,x
+        cmp range_hi,x
+        bcs _rsf_next           ; empty range
+        lda cur_fg
+        cmp range_lo,x
+        bcc _rsf_next
+        cmp range_hi,x
+        beq _rsf_hit
+        bcs _rsf_next
+_rsf_hit:
+        stx cur_range
+        rts
+_rsf_next:
+        inx
+        cpx #RANGE_COUNT
+        bcc _rsf_loop
+        rts

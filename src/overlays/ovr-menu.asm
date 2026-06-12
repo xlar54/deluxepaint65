@@ -56,10 +56,9 @@ s_rotate:       .text "Rotate", 0
 s_bend:         .text "Bend", 0
 s_handle:       .text "Handle", 0
 
-; s_matte/s_color_mode/s_replc/s_smear live resident (title status); via main.lbl.
-s_shade:        .text "Shade", 0
+; s_matte/s_color_mode/s_replc/s_smear/s_shade/s_cycle live resident (title
+; status line); referenced via main.lbl.
 s_blend:        .text "Blend", 0
-s_cycle:        .text "Cycle", 0
 s_smooth:       .text "Smooth", 0
 s_mix:          .text "Mix", 0
 s_hbrite:       .text "HBrite", 0
@@ -128,9 +127,9 @@ items_mode:
         .byte <s_color_mode, >s_color_mode, CMD_MODE_COLOR
         .byte <s_replc, >s_replc, CMD_MODE_REPLC
         .byte <s_smear, >s_smear, CMD_MODE_SMEAR
-        .byte <s_shade, >s_shade, CMD_NOTIMPL
+        .byte <s_shade, >s_shade, CMD_MODE_SHADE
         .byte <s_blend, >s_blend, CMD_NOTIMPL
-        .byte <s_cycle, >s_cycle, CMD_NOTIMPL
+        .byte <s_cycle, >s_cycle, CMD_MODE_CYCLE
         .byte <s_smooth, >s_smooth, CMD_NOTIMPL
         .byte <s_mix, >s_mix, CMD_NOTIMPL
         .byte <s_hbrite, >s_hbrite, CMD_NOTIMPL

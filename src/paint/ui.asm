@@ -1462,6 +1462,7 @@ _uhc_pal_swatches:
 _uhc_pal_keep:
         lda uhc_tmp
         sta cur_fg
+        jsr range_select_for_fg ; manual: picking a member colour selects its range
         jsr ui_colorind
 _uhc_done:
         rts

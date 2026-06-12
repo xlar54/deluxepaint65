@@ -34,6 +34,10 @@ BPM_MATTE       = 0     ; F1: custom brush paints with its own colours
 BPM_COLOR       = 1     ; F2: brush shape filled with the current foreground
 BPM_REPLC       = 2     ; F3: brush in original form, NO transparency
 BPM_SMEAR       = 3     ; F4: drags the colours under the brush along the stroke
+BPM_SHADE       = 4     ; F5: range colours under the brush step up/down (saturating)
+BPM_CYCLE       = 5     ; F7: paints stepping through the selected range per dab
+
+RANGE_COUNT     = 6     ; DPaint IV cycle ranges (contiguous palette index spans)
 
 FILL_TYPE_SOLID      = 0        ; implemented fill type: flat fg/bg colour
 FILL_TYPE_BRUSH      = 1        ; UI state first; drawing support comes later
@@ -152,6 +156,10 @@ brush_index:    .byte 0         ; built-in brush strip selection, 0..9
 brush_shape:    .byte 0         ; BRUSH_* shape class
 brush_size:     .byte 0         ; radius/half-size, or sparse pattern id
 brush_paint_mode: .byte 1       ; painting mode (BPM_*); pickup auto-sets Matte
+range_lo:       .byte 8, 0, 0, 0, 0, 0  ; cycle range spans (lo >= hi = empty);
+range_hi:       .byte 15, 0, 0, 0, 0, 0 ; default range 0 = colours 8..15
+cur_range:      .byte 0         ; selected range index ($FF = none)
+cyc_color:      .byte 0         ; Mode>Cycle current colour (snaps into range)
 custom_brush_valid: .byte 0     ; 1 = Attic custom brush descriptor/data are valid
 custom_brush_w: .word 0         ; captured brush width in pixels
 custom_brush_h: .byte 0         ; captured brush height in pixels
