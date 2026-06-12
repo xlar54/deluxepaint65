@@ -23,3 +23,6 @@ ovr_template_main:
         rts
 
         .cerror * > OVR_WINDOW_ADDR + OVR_WINDOW_SIZE, "paint overlay exceeds OVR_WINDOW_SIZE"
+        ; Pad to a full window so the boot loader's fixed-size copy from the
+        ; staging buffer never DMAs stale bytes after the overlay body.
+        .fill OVR_WINDOW_ADDR + OVR_WINDOW_SIZE - *, 0

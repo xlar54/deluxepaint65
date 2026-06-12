@@ -17,19 +17,26 @@ shape/brush tools, palette handling, and a DeluxePaint-style UI.
 
 ## Architecture
 - The **resident** program lives in `$2001-$9FFF` and stays small; a build-time
-  guard (`.cerror * > $A000`) keeps it out of the overlay window.
-- The **overlay window** at `$A000-$AFFF` runs one overlay at a time, DMA'd down
-  from its Attic megabyte slot and `JMP`'d into (it runs modal and `RTS`es back).
-  The file requester is a special 8KB overlay at `$A000-$BFFF` because it also
-  owns directory parsing and picture save/load/delete I/O. Menus, modes/ranges,
-  stencils, etc. are overlay candidates.
+  guard (`.cerror * > $A000`) keeps it out of the overlay windows.
+- There are **two overlay windows** with different lifetime classes:
+  - The **modal window** at `$A000-$AFFF` runs one overlay at a time, DMA'd down
+    from its Attic megabyte slot and `JMP`'d into (it runs modal and `RTS`es
+    back): requesters, the pull-down menus (`ovr-menu`), and the flood-fill
+    worker. The file requester is a special 8KB overlay at `$A000-$BFFF`
+    because it also owns directory parsing and picture save/load/delete I/O.
+  - The **mode window** at `$B000-$BFFF` holds ONE persistent paint mode -
+    currently `ovr-mag` (the whole magnify subsystem), loaded when magnify is
+    armed and resident in the window for the whole session, so modal overlays
+    (e.g. flood fill inside magnify) run without clobbering it. Future tenants:
+    stencil/perspective modes.
 - The **canvas** is the 320x200 FCM bitmap framebuffer at `$40000`; screen RAM is
   at `$12000`. A hardware sprite (sprite 0) is the mouse pointer.
 - The **boot asset loader** loads PRG assets from disk into a `$50000` staging
   buffer, skips the PRG header, then DMAs the body into reserved Attic slots.
-  `uifont`, `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-flood`, `ovr-quit`, and `ovr-flip` are boot
-  assets; the resident UI text renderer reads glyph rows from `$8000000`,
-  while overlays are staged in `$8040000` 4KB slots.
+  Boot assets: `uifont` (glyphs + toolbar icon bitmaps, read from `$8000000`)
+  and the overlays `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-flood`,
+  `ovr-quit`, `ovr-flip`, `ovr-notimpl`, `ovr-spacing`, `ovr-menu`, and
+  `ovr-mag`, staged in `$8040000` 4KB slots.
 
 ## Repository layout
 - `src/main.asm` - DeluxePaint 65 entry point (resident).
@@ -47,10 +54,11 @@ shape/brush tools, palette handling, and a DeluxePaint-style UI.
 build.bat
 ```
 
-This assembles `src\assets\uifont.asm`, `src\main.asm`, and the requester
-overlays, then produces `target\deluxepaint65.d81` (the PRGs inside the image
-are `deluxepaint65`, `uifont`, `ovr-about`, `ovr-fill`, `ovr-file`,
-`ovr-flood`, `ovr-quit`, and `ovr-flip`).
+This assembles `src\assets\uifont.asm`, `src\main.asm`, and every overlay,
+then produces `target\deluxepaint65.d81` (the PRGs inside the image are
+`deluxepaint65`, `uifont`, `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-flood`,
+`ovr-quit`, `ovr-flip`, `ovr-notimpl`, `ovr-spacing`, `ovr-menu`, and
+`ovr-mag`).
 
 2. Run in the MEGA65 emulator:
 

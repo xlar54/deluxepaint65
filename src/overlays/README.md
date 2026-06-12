@@ -26,14 +26,15 @@ Each overlay is assembled as its own PRG with:
 ```asm
         .cpu "45gs02"
         .include "../../target/main.lbl"
-        * = OVR_WINDOW_ADDR
+        * = OVR_WINDOW_ADDR        ; modal overlays
+        ; * = OVR_MODE_WINDOW_ADDR ; mode overlays (e.g. ovr-mag)
 ```
 
 The label import gives the overlay access to resident symbols from
 `src/main.asm`, including shared constants, state variables, drawing helpers,
 and the overlay window constants. Keep overlay entry points at the start of the
-file so a resident invoker can DMA the overlay into `OVR_WINDOW_ADDR` and
-`jmp OVR_WINDOW_ADDR`, just like the mega-simcity overlays.
+file so a resident invoker can DMA the overlay into its window and `jmp` to the
+window base, just like the mega-simcity overlays.
 
 Rules:
 - Overlay code/data must fit within `OVR_WINDOW_SIZE` (`$1000` bytes), except
@@ -47,9 +48,9 @@ Rules:
   draw with `modal_bevel_box`, `modal_rect`, and `modal_draw_text_zp`,
   then call `modal_restore_under`.
 
-Current overlays include `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-quit`,
-`ovr-flip`, `ovr-notimpl`, `ovr-spacing`, `ovr-menu` (the pull-down menu
-panels), and the non-modal `ovr-flood` worker. Planned paint overlay
-candidates include the magnify mode overlay (first tenant of the `$B000` mode
-window), brush modes, stencil/range tools, text options, and larger tool
-configuration panels.
+Current overlays: `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-quit`, `ovr-flip`,
+`ovr-notimpl`, `ovr-spacing`, `ovr-menu` (the pull-down menu panels), the
+non-modal `ovr-flood` worker, and `ovr-mag` (the magnify subsystem - the
+first tenant of the `$B000` mode window). Planned overlay candidates include
+brush modes, stencil/range tools, text options, and larger tool configuration
+panels.
