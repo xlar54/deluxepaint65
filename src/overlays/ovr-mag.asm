@@ -354,6 +354,16 @@ _mpo_bx1:
 ; mag_check_pan - arrow keys scroll the magnified region (then re-render)
 ;---------------------------------------------------------------------------------------
 mag_check_pan:
+        ; While the text cursor is active every keystroke belongs to the text tool -
+        ; otherwise '<' '>' '+' '-' would zoom instead of typing (manual: text works
+        ; in Magnify mode; ESC or a tool click ends text entry).
+        lda cur_tool
+        cmp #TOOL_TEXT
+        bne _mcp_chkkey
+        lda tx_active
+        beq _mcp_chkkey
+        rts
+_mcp_chkkey:
         lda KEY_ASCII
         bne _mcp_key
         rts

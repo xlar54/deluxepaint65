@@ -1665,6 +1665,7 @@ _tht_chkr:
 _tht_place:
         jsr tool_in_canvas
         bcc _tht_type
+        jsr tx_curs_hide        ; wipe the cursor at its OLD cell before moving it
         jsr tool_clamp_cursor
         ; tx_col = snapped/clamped x / 8, tx_row = snapped/clamped y / 8
         lda cur_cx+1
@@ -1689,6 +1690,8 @@ _tht_colok:
         sta tx_row
         lda #1
         sta tx_active
+        lda #0
+        sta tx_curs_phase       ; show the cursor at the new cell right away
 
 _tht_type:
         lda tx_active
@@ -1698,6 +1701,9 @@ _tht_type:
         sta tx_key
         lda #0
         sta KEY_ASCII           ; acknowledge (advance keyboard queue)
+        jsr tx_curs_hide        ; key may draw/move - take the cursor off screen first
+        lda #0
+        sta tx_curs_phase       ; restart blink ON so the cursor reappears promptly
         lda tx_key
         cmp #$0D                ; RETURN
         beq _tht_enter
@@ -1742,7 +1748,10 @@ _tht_esc:
         lda #0
         sta tx_active
 _tht_done:
-        rts
+        lda tx_active           ; blink the insertion cursor while text entry is live
+        beq +
+        jmp tx_curs_tick
++       rts
 
 ;---------------------------------------------------------------------------------------
 ; tool_text_drawchar - render tx_key as PIXELS at char cell (tx_col,tx_row) in draw_color.
@@ -1850,6 +1859,185 @@ gl_src:
         .byte $00                       ; dest bank
         .byte $00                       ; command high
         .word $0000                     ; modulo
+        rts
+
+;=======================================================================================
+; Text insertion cursor - blinking 8x2 underscore at the bottom of cell
+; (tx_col,tx_row), drawn in draw_color. Normal mode saves/restores the pixels
+; beneath it; magnify mode reuses the rubber-band machinery (mag_preview draws the
+; views only, mag_erase restores them from the source) so the cursor can never be
+; baked into the picture. tool_clear_edit_state erases it before any state reset,
+; which also runs before the magnify-entry page snapshot.
+;=======================================================================================
+TX_CURS_PERIOD = 32             ; blink cycle in frames (~0.64s PAL)
+
+tx_curs_tick:
+        inc tx_curs_phase
+        lda tx_curs_phase
+        and #(TX_CURS_PERIOD-1)
+        cmp #(TX_CURS_PERIOD/2)
+        bcs _tct_offhalf
+        lda tx_curs_vis         ; ON half-cycle: draw once
+        bne _tct_done
+        jmp tx_curs_draw
+_tct_offhalf:
+        lda tx_curs_vis         ; OFF half-cycle: erase once
+        beq _tct_done
+        jmp tx_curs_erase
+_tct_done:
+        rts
+
+tx_curs_hide:                   ; erase immediately if visible (before move/type)
+        lda tx_curs_vis
+        beq +
+        jmp tx_curs_erase
++       rts
+
+tx_curs_draw:
+        ; pixel origin from the CURRENT cell - stored so the erase hits the same spot
+        lda tx_col
+        sta tx_curs_x
+        lda #0
+        sta tx_curs_x+1
+        asl tx_curs_x
+        rol tx_curs_x+1
+        asl tx_curs_x
+        rol tx_curs_x+1
+        asl tx_curs_x
+        rol tx_curs_x+1
+        lda tx_row
+        asl
+        asl
+        asl
+        clc
+        adc #6                  ; underscore rows 6..7 of the cell
+        sta tx_curs_y
+        lda mag_on
+        bne _tcd_mag
+        jsr tx_curs_save_under
+        jsr tx_curs_bar
+        bra _tcd_vis
+_tcd_mag:
+        lda #1
+        sta mag_preview         ; both views only - never into the source page
+        jsr tx_curs_bar
+        lda #0
+        sta mag_preview
+_tcd_vis:
+        lda #1
+        sta tx_curs_vis
+        rts
+
+tx_curs_erase:
+        lda mag_on
+        bne _tce_mag
+        jsr tx_curs_restore_under
+        bra _tce_novis
+_tce_mag:
+        lda #1
+        sta mag_erase           ; restore both views from the committed source
+        jsr tx_curs_bar
+        lda #0
+        sta mag_erase
+_tce_novis:
+        lda #0
+        sta tx_curs_vis
+        rts
+
+; tx_curs_bar - plot the 8x2 underscore at (tx_curs_x, tx_curs_y) in draw_color
+tx_curs_bar:
+        lda #0
+        sta tx_ci
+_tcb_row:
+        lda #0
+        sta tx_cj
+_tcb_col:
+        clc
+        lda tx_curs_x
+        adc tx_cj
+        sta plot_x
+        lda tx_curs_x+1
+        adc #0
+        sta plot_x+1
+        clc
+        lda tx_curs_y
+        adc tx_ci
+        sta plot_y
+        lda draw_color
+        sta plot_col
+        jsr plot_pixel
+        inc tx_cj
+        lda tx_cj
+        cmp #8
+        bne _tcb_col
+        inc tx_ci
+        lda tx_ci
+        cmp #2
+        bne _tcb_row
+        rts
+
+; tx_curs_save_under / tx_curs_restore_under - the 16 pixels beneath the cursor
+; (normal mode only; magnify erases from the source instead)
+tx_curs_save_under:
+        lda #0
+        sta tx_ci
+        sta tx_ck
+_tcsu_row:
+        lda #0
+        sta tx_cj
+_tcsu_col:
+        jsr tx_curs_pixpos
+        jsr get_pixel
+        ldx tx_ck
+        sta tx_curs_buf,x
+        inc tx_ck
+        inc tx_cj
+        lda tx_cj
+        cmp #8
+        bne _tcsu_col
+        inc tx_ci
+        lda tx_ci
+        cmp #2
+        bne _tcsu_row
+        rts
+
+tx_curs_restore_under:
+        lda #0
+        sta tx_ci
+        sta tx_ck
+_tcru_row:
+        lda #0
+        sta tx_cj
+_tcru_col:
+        jsr tx_curs_pixpos
+        ldx tx_ck
+        lda tx_curs_buf,x
+        sta plot_col
+        jsr plot_pixel
+        inc tx_ck
+        inc tx_cj
+        lda tx_cj
+        cmp #8
+        bne _tcru_col
+        inc tx_ci
+        lda tx_ci
+        cmp #2
+        bne _tcru_row
+        rts
+
+; tx_curs_pixpos - plot_x/plot_y = cursor origin + (tx_cj, tx_ci)
+tx_curs_pixpos:
+        clc
+        lda tx_curs_x
+        adc tx_cj
+        sta plot_x
+        lda tx_curs_x+1
+        adc #0
+        sta plot_x+1
+        clc
+        lda tx_curs_y
+        adc tx_ci
+        sta plot_y
         rts
 
 ;=======================================================================================
@@ -4337,6 +4525,7 @@ _tce_clear_state:
         jmp tool_clear_edit_state
 
 tool_clear_edit_state:
+        jsr tx_curs_hide        ; never leave (or snapshot) a text cursor on screen
         lda #0
         sta tool_drag_active
         sta tool_has_prev
@@ -4475,6 +4664,14 @@ tx_row:           .byte 0
 tx_start_col:     .byte 0
 tx_key:           .byte 0
 tx_tmp:           .byte 0
+tx_curs_vis:      .byte 0       ; 1 = the blink cursor is currently on screen
+tx_curs_phase:    .byte 0       ; frame counter driving the blink
+tx_curs_x:        .word 0       ; pixel origin the cursor was DRAWN at (for the erase)
+tx_curs_y:        .byte 0
+tx_ci:            .byte 0       ; cursor blit loop counters
+tx_cj:            .byte 0
+tx_ck:            .byte 0
+tx_curs_buf:      .fill 16, 0   ; pixels beneath the cursor (normal-mode restore)
 glyph_buf:        .byte 0,0,0,0,0,0,0,0   ; 8x8 glyph (1bpp) read from char ROM
 gl_tmp:           .word 0
 gl_basey:         .byte 0
