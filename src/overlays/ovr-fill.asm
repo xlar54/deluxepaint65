@@ -99,7 +99,7 @@ FILLREQ_BOX .macro x, y, w, h, face
         sta modal_h
         lda #\face
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -250,9 +250,9 @@ fillreq_set_outer:
 
 fillreq_draw_dialog:
         jsr fillreq_set_outer
-        lda #12
+        lda #BTN_FACE
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -276,7 +276,7 @@ fillreq_refresh_marks:
         rts
 
 fillreq_draw_wrap_box:
-        #FILLREQ_BOX FILLREQ_WRAP_X, FILLREQ_WRAP_Y, 8, 8, 12
+        #FILLREQ_BOX FILLREQ_WRAP_X, FILLREQ_WRAP_Y, 8, 8, 2
         lda fillreq_work_wrap
         beq fillreq_no_wrap_mark
         #FILLREQ_TEXT fillreq_xmark, FILLREQ_WRAP_X, FILLREQ_WRAP_Y
@@ -292,11 +292,11 @@ fillreq_draw_modes:
         jmp fillreq_draw_mode_marks
 
 fillreq_draw_mode_marks:
-        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y, 8, 8, 12
-        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H, 8, 8, 12
-        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H * 2, 8, 8, 12
-        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H * 3, 8, 8, 12
-        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H * 4, 8, 8, 12
+        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y, 8, 8, 2
+        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H, 8, 8, 2
+        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H * 2, 8, 8, 2
+        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H * 3, 8, 8, 2
+        #FILLREQ_BOX FILLREQ_MODE_X, FILLREQ_MODE_Y + FILLREQ_MODE_H * 4, 8, 8, 2
 
         lda fillreq_work_mode
         cmp #FILL_TYPE_SOLID
@@ -323,17 +323,17 @@ fillreq_mark_from:
         rts
 
 fillreq_draw_range:
-        #FILLREQ_BOX FILLREQ_RANGE_X, FILLREQ_RANGE_Y, FILLREQ_RANGE_W, FILLREQ_RANGE_H, 12
+        #FILLREQ_BOX FILLREQ_RANGE_X, FILLREQ_RANGE_Y, FILLREQ_RANGE_W, FILLREQ_RANGE_H, 2
         #FILLREQ_TEXT fillreq_range, FILLREQ_RANGE_X + 5, FILLREQ_RANGE_Y + 5
 
-        #FILLREQ_RECT FILLREQ_RANGE_X + 48, FILLREQ_RANGE_Y + 18, 9, 8, 1
-        #FILLREQ_RECT FILLREQ_RANGE_X + 57, FILLREQ_RANGE_Y + 18, 9, 8, 7
-        #FILLREQ_RECT FILLREQ_RANGE_X + 66, FILLREQ_RANGE_Y + 18, 9, 8, 2
-        #FILLREQ_RECT FILLREQ_RANGE_X + 75, FILLREQ_RANGE_Y + 18, 9, 8, 8
-        #FILLREQ_RECT FILLREQ_RANGE_X + 84, FILLREQ_RANGE_Y + 18, 9, 8, 10
-        #FILLREQ_RECT FILLREQ_RANGE_X + 93, FILLREQ_RANGE_Y + 18, 9, 8, 13
-        #FILLREQ_RECT FILLREQ_RANGE_X + 102, FILLREQ_RANGE_Y + 18, 9, 8, 14
-        #FILLREQ_RECT FILLREQ_RANGE_X + 111, FILLREQ_RANGE_Y + 18, 9, 8, 1
+        #FILLREQ_RECT FILLREQ_RANGE_X + 48, FILLREQ_RANGE_Y + 18, 9, 8, 4
+        #FILLREQ_RECT FILLREQ_RANGE_X + 57, FILLREQ_RANGE_Y + 18, 9, 8, 5
+        #FILLREQ_RECT FILLREQ_RANGE_X + 66, FILLREQ_RANGE_Y + 18, 9, 8, 6
+        #FILLREQ_RECT FILLREQ_RANGE_X + 75, FILLREQ_RANGE_Y + 18, 9, 8, 7
+        #FILLREQ_RECT FILLREQ_RANGE_X + 84, FILLREQ_RANGE_Y + 18, 9, 8, 8
+        #FILLREQ_RECT FILLREQ_RANGE_X + 93, FILLREQ_RANGE_Y + 18, 9, 8, 10
+        #FILLREQ_RECT FILLREQ_RANGE_X + 102, FILLREQ_RANGE_Y + 18, 9, 8, 13
+        #FILLREQ_RECT FILLREQ_RANGE_X + 111, FILLREQ_RANGE_Y + 18, 9, 8, 4
 
         jsr fillreq_draw_grad_buttons
         rts
@@ -348,7 +348,7 @@ fillreq_draw_grad_buttons:
         rts
 
 fillreq_draw_grad_h:
-        #FILLREQ_BOX FILLREQ_GBTN_X, FILLREQ_GBTN_Y, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 12
+        #FILLREQ_BOX FILLREQ_GBTN_X, FILLREQ_GBTN_Y, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 2
         #FILLREQ_TEXT fillreq_lbl_h, FILLREQ_GBTN_X + 7, FILLREQ_GBTN_Y + 2
         lda fillreq_work_grad
         cmp #FILL_GRAD_H
@@ -358,7 +358,7 @@ fillreq_grad_h_done:
         rts
 
 fillreq_draw_grad_v:
-        #FILLREQ_BOX FILLREQ_GBTN_X + 26, FILLREQ_GBTN_Y, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 12
+        #FILLREQ_BOX FILLREQ_GBTN_X + 26, FILLREQ_GBTN_Y, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 2
         #FILLREQ_TEXT fillreq_lbl_v, FILLREQ_GBTN_X + 33, FILLREQ_GBTN_Y + 2
         lda fillreq_work_grad
         cmp #FILL_GRAD_V
@@ -368,7 +368,7 @@ fillreq_grad_v_done:
         rts
 
 fillreq_draw_grad_ln:
-        #FILLREQ_BOX FILLREQ_GBTN_X + 52, FILLREQ_GBTN_Y, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 12
+        #FILLREQ_BOX FILLREQ_GBTN_X + 52, FILLREQ_GBTN_Y, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 2
         #FILLREQ_TEXT fillreq_lbl_ln, FILLREQ_GBTN_X + 55, FILLREQ_GBTN_Y + 2
         lda fillreq_work_grad
         cmp #FILL_GRAD_LINE
@@ -378,7 +378,7 @@ fillreq_grad_ln_done:
         rts
 
 fillreq_draw_grad_sh:
-        #FILLREQ_BOX FILLREQ_GBTN_X, FILLREQ_GBTN_Y + 14, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 12
+        #FILLREQ_BOX FILLREQ_GBTN_X, FILLREQ_GBTN_Y + 14, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 2
         #FILLREQ_TEXT fillreq_lbl_sh, FILLREQ_GBTN_X + 3, FILLREQ_GBTN_Y + 16
         lda fillreq_work_grad
         cmp #FILL_GRAD_SHAPE
@@ -388,7 +388,7 @@ fillreq_grad_sh_done:
         rts
 
 fillreq_draw_grad_cir:
-        #FILLREQ_BOX FILLREQ_GBTN_X + 26, FILLREQ_GBTN_Y + 14, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 12
+        #FILLREQ_BOX FILLREQ_GBTN_X + 26, FILLREQ_GBTN_Y + 14, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 2
         #FILLREQ_TEXT fillreq_lbl_cir, FILLREQ_GBTN_X + 27, FILLREQ_GBTN_Y + 16
         lda fillreq_work_grad
         cmp #FILL_GRAD_CIR
@@ -398,7 +398,7 @@ fillreq_grad_cir_done:
         rts
 
 fillreq_draw_grad_con:
-        #FILLREQ_BOX FILLREQ_GBTN_X + 52, FILLREQ_GBTN_Y + 14, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 12
+        #FILLREQ_BOX FILLREQ_GBTN_X + 52, FILLREQ_GBTN_Y + 14, FILLREQ_GBTN_W, FILLREQ_GBTN_H, 2
         #FILLREQ_TEXT fillreq_lbl_con, FILLREQ_GBTN_X + 53, FILLREQ_GBTN_Y + 16
         lda fillreq_work_grad
         cmp #FILL_GRAD_CON
@@ -412,12 +412,12 @@ fillreq_draw_toggles:
         #FILLREQ_TEXT fillreq_random, FILLREQ_X + 12, FILLREQ_Y + 158
 
 fillreq_draw_toggle_boxes:
-        #FILLREQ_BOX FILLREQ_DITH_X, FILLREQ_DITH_Y, 8, 8, 12
+        #FILLREQ_BOX FILLREQ_DITH_X, FILLREQ_DITH_Y, 8, 8, 2
         lda fillreq_work_dither
         beq fillreq_no_dither
         #FILLREQ_TEXT fillreq_xmark, FILLREQ_DITH_X, FILLREQ_DITH_Y
 fillreq_no_dither:
-        #FILLREQ_BOX FILLREQ_RAND_X, FILLREQ_RAND_Y, 8, 8, 12
+        #FILLREQ_BOX FILLREQ_RAND_X, FILLREQ_RAND_Y, 8, 8, 2
         lda fillreq_work_random
         beq fillreq_no_random
         #FILLREQ_TEXT fillreq_xmark, FILLREQ_RAND_X, FILLREQ_RAND_Y
@@ -425,9 +425,9 @@ fillreq_no_random:
         rts
 
 fillreq_draw_buttons:
-        #FILLREQ_BOX FILLREQ_CAN_X, FILLREQ_CAN_Y, FILLREQ_CAN_W, FILLREQ_CAN_H, 12
+        #FILLREQ_BOX FILLREQ_CAN_X, FILLREQ_CAN_Y, FILLREQ_CAN_W, FILLREQ_CAN_H, 2
         #FILLREQ_TEXT fillreq_cancel, FILLREQ_CAN_X + 7, FILLREQ_CAN_Y + 2
-        #FILLREQ_BOX FILLREQ_OK_X, FILLREQ_OK_Y, FILLREQ_OK_W, FILLREQ_OK_H, 12
+        #FILLREQ_BOX FILLREQ_OK_X, FILLREQ_OK_Y, FILLREQ_OK_W, FILLREQ_OK_H, 2
         #FILLREQ_TEXT fillreq_ok, FILLREQ_OK_X + 11, FILLREQ_OK_Y + 2
         rts
 

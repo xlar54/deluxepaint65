@@ -47,9 +47,9 @@ ovr_about_main:
         jsr about_set_outer
         jsr modal_save_under
 
-        lda #12
+        lda #BTN_FACE
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -130,9 +130,9 @@ about_draw_ok:
         sta modal_w+1
         lda #ABOUT_OK_H
         sta modal_h
-        lda #12
+        lda #BTN_FACE
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col

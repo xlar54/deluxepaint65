@@ -102,7 +102,7 @@ FILE_BOX .macro x, y, w, h, face
         sta modal_h
         lda #\face
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -320,9 +320,9 @@ file_set_outer:
 
 file_draw_dialog:
         jsr file_set_outer
-        lda #12
+        lda #BTN_FACE
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -352,7 +352,7 @@ file_title_load:
         rts
 
 file_draw_list:
-        #FILE_BOX FILE_LIST_X, FILE_LIST_Y, FILE_LIST_W, FILE_LIST_H, 15
+        #FILE_BOX FILE_LIST_X, FILE_LIST_Y, FILE_LIST_W, FILE_LIST_H, 3
 
         lda file_dir_status
         bne file_draw_list_error
@@ -383,7 +383,7 @@ file_draw_list_loop:
         bra file_draw_list_loop
 
 file_draw_list_scroll:
-        #FILE_RECT FILE_LIST_X + FILE_LIST_W - 8, FILE_LIST_Y + 2, 5, FILE_LIST_H - 4, 12
+        #FILE_RECT FILE_LIST_X + FILE_LIST_W - 8, FILE_LIST_Y + 2, 5, FILE_LIST_H - 4, 2
         jsr file_draw_scroll_thumb
         rts
 
@@ -449,7 +449,7 @@ file_draw_scroll_common:
         jmp modal_rect
 
 file_draw_drive_panel:
-        #FILE_BOX FILE_DRIVE_X, FILE_DRIVE_Y, FILE_DRIVE_W, FILE_DRIVE_H, 12
+        #FILE_BOX FILE_DRIVE_X, FILE_DRIVE_Y, FILE_DRIVE_W, FILE_DRIVE_H, 2
         #FILE_TEXT file_drive_label, FILE_DRIVE_X + 5, FILE_DRIVE_Y + 5
         jsr file_draw_drive8
         jsr file_draw_drive9
@@ -461,10 +461,10 @@ file_draw_drive8:
         lda file_req_drive
         cmp #8
         bne file_d8_face
-        lda #14
+        lda #MENU_HILITE_BG
         bra file_d8_box
 file_d8_face:
-        lda #12
+        lda #BTN_FACE
 file_d8_box:
         jsr file_drive_box_face_a
         #FILE_TEXT file_drive8, FILE_DRIVE_X + 8, FILE_DRIVE_Y + 19
@@ -474,10 +474,10 @@ file_draw_drive9:
         lda file_req_drive
         cmp #9
         bne file_d9_face
-        lda #14
+        lda #MENU_HILITE_BG
         bra file_d9_box
 file_d9_face:
-        lda #12
+        lda #BTN_FACE
 file_d9_box:
         jsr file_drive_box_face_b
         #FILE_TEXT file_drive9, FILE_DRIVE_X + 34, FILE_DRIVE_Y + 19
@@ -487,10 +487,10 @@ file_draw_drive10:
         lda file_req_drive
         cmp #10
         bne file_d10_face
-        lda #14
+        lda #MENU_HILITE_BG
         bra file_d10_box
 file_d10_face:
-        lda #12
+        lda #BTN_FACE
 file_d10_box:
         jsr file_drive_box_face_c
         #FILE_TEXT file_drive10, FILE_DRIVE_X + 5, FILE_DRIVE_Y + 35
@@ -500,10 +500,10 @@ file_draw_drive11:
         lda file_req_drive
         cmp #11
         bne file_d11_face
-        lda #14
+        lda #MENU_HILITE_BG
         bra file_d11_box
 file_d11_face:
-        lda #12
+        lda #BTN_FACE
 file_d11_box:
         jsr file_drive_box_face_d
         #FILE_TEXT file_drive11, FILE_DRIVE_X + 31, FILE_DRIVE_Y + 35
@@ -548,7 +548,7 @@ file_drive_box_common:
         sta modal_w+1
         lda #FILE_DBTN_H
         sta modal_h
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -558,18 +558,18 @@ file_drive_box_common:
 file_draw_fields:
         #FILE_TEXT file_pattern, FILE_LABEL_X, FILE_PATTERN_Y + 1
         #FILE_TEXT file_file, FILE_LABEL_X, FILE_FILE_Y + 1
-        #FILE_BOX FILE_FIELD_X, FILE_PATTERN_Y, FILE_FIELD_W, FILE_FIELD_H, 15
+        #FILE_BOX FILE_FIELD_X, FILE_PATTERN_Y, FILE_FIELD_W, FILE_FIELD_H, 3
         #FILE_TEXT file_pattern_val, FILE_FIELD_X + 4, FILE_PATTERN_Y + 1
         jsr file_draw_name_field
         rts
 
 file_draw_name_field:
-        #FILE_BOX FILE_FIELD_X, FILE_FILE_Y, FILE_FIELD_W, FILE_FIELD_H, 15
+        #FILE_BOX FILE_FIELD_X, FILE_FILE_Y, FILE_FIELD_W, FILE_FIELD_H, 3
         #FILE_TEXT file_name_buf, FILE_FIELD_X + 4, FILE_FILE_Y + 1
         rts
 
 file_draw_status:
-        #FILE_RECT FILE_STATUS_X, FILE_STATUS_Y, FILE_STATUS_W, FILE_STATUS_H, 12
+        #FILE_RECT FILE_STATUS_X, FILE_STATUS_Y, FILE_STATUS_W, FILE_STATUS_H, 2
         lda file_status_lo
         sta $FA
         lda file_status_hi
@@ -611,9 +611,9 @@ file_add_done:
         rts
 
 file_draw_buttons:
-        #FILE_BOX FILE_ACTION_X, FILE_ACTION_Y, FILE_ACTION_W, FILE_ACTION_H, 12
+        #FILE_BOX FILE_ACTION_X, FILE_ACTION_Y, FILE_ACTION_W, FILE_ACTION_H, 2
         jsr file_draw_action_label
-        #FILE_BOX FILE_CANCEL_X, FILE_CANCEL_Y, FILE_CANCEL_W, FILE_CANCEL_H, 12
+        #FILE_BOX FILE_CANCEL_X, FILE_CANCEL_Y, FILE_CANCEL_W, FILE_CANCEL_H, 2
         #FILE_TEXT file_cancel, FILE_CANCEL_X + 5, FILE_CANCEL_Y + 2
         rts
 

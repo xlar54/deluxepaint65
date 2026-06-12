@@ -26,14 +26,14 @@ SCREEN_H            = CVM_LORES_H       ; 200
 
 ; --- Title / menu bar ---
 TITLEBAR_H          = 10
-TITLEBAR_COL        = 12                ; medium grey
+TITLEBAR_COL        = 2                 ; grey (ramped palette)
 
 ; --- Toolbar (right side, 24px wide) ---
 TOOLBOX_W           = 24
 TOOLBOX_X           = SCREEN_W - TOOLBOX_W      ; 296
-TOOLBOX_BG          = 11                ; dark grey panel behind the buttons
-BTN_FACE            = 12                ; button face
-BTN_LIGHT           = 1                 ; bevel highlight (white) - top/left
+TOOLBOX_BG          = 1                 ; dark grey panel behind the buttons
+BTN_FACE            = 2                 ; button face (grey)
+BTN_LIGHT           = 4                 ; bevel highlight (white) - top/left
 BTN_DARK            = 0                 ; bevel shadow (black)   - bottom/right
 ICON_COL            = 0                 ; icon colour (black)
 

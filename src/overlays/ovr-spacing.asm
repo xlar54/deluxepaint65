@@ -60,7 +60,7 @@ SREQ_BOX .macro x, y, w, h, face
         sta modal_h
         lda #\face
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -183,12 +183,12 @@ sp_set_outer:
         rts
 
 sp_draw_all:
-        #SREQ_BOX SREQ_X, SREQ_Y, SREQ_W, SREQ_H, 12
+        #SREQ_BOX SREQ_X, SREQ_Y, SREQ_W, SREQ_H, 2
         #SREQ_TEXT sp_title, SREQ_X + 78, SREQ_Y + 8
         jsr sp_draw_options
-        #SREQ_BOX SREQ_CANCEL_X, SREQ_BTN_Y, SREQ_BTN_W, SREQ_BTN_H, 12
+        #SREQ_BOX SREQ_CANCEL_X, SREQ_BTN_Y, SREQ_BTN_W, SREQ_BTN_H, 2
         #SREQ_TEXT sp_cancel, SREQ_CANCEL_X + 5, SREQ_BTN_Y + 2
-        #SREQ_BOX SREQ_OK_X, SREQ_BTN_Y, SREQ_BTN_W, SREQ_BTN_H, 12
+        #SREQ_BOX SREQ_OK_X, SREQ_BTN_Y, SREQ_BTN_W, SREQ_BTN_H, 2
         #SREQ_TEXT sp_ok, SREQ_OK_X + 16, SREQ_BTN_Y + 2
         rts
 
@@ -202,7 +202,7 @@ _sdo_nt_unsel:
         #SREQ_TEXT sp_unselected, SREQ_MARK_X, SREQ_ROW0_Y
 _sdo_nt_label:
         #SREQ_TEXT sp_ntotal, SREQ_LABEL_X, SREQ_ROW0_Y
-        #SREQ_BOX SREQ_VALUE_X, SREQ_ROW0_Y - 1, SREQ_VALUE_W, SREQ_ROW_H, 12
+        #SREQ_BOX SREQ_VALUE_X, SREQ_ROW0_Y - 1, SREQ_VALUE_W, SREQ_ROW_H, 2
         jsr sp_draw_total_value
 
         lda sp_mode_tmp
@@ -214,7 +214,7 @@ _sdo_ev_unsel:
         #SREQ_TEXT sp_unselected, SREQ_MARK_X, SREQ_ROW1_Y
 _sdo_ev_label:
         #SREQ_TEXT sp_every, SREQ_LABEL_X, SREQ_ROW1_Y
-        #SREQ_BOX SREQ_VALUE_X, SREQ_ROW1_Y - 1, SREQ_VALUE_W, SREQ_ROW_H, 12
+        #SREQ_BOX SREQ_VALUE_X, SREQ_ROW1_Y - 1, SREQ_VALUE_W, SREQ_ROW_H, 2
         jsr sp_draw_every_value
 
         lda sp_mode_tmp
@@ -226,7 +226,7 @@ _sdo_air_unsel:
         #SREQ_TEXT sp_unselected, SREQ_MARK_X, SREQ_ROW2_Y
 _sdo_air_label:
         #SREQ_TEXT sp_airbrush, SREQ_LABEL_X, SREQ_ROW2_Y
-        #SREQ_BOX SREQ_VALUE_X, SREQ_ROW2_Y - 1, SREQ_VALUE_W, SREQ_ROW_H, 12
+        #SREQ_BOX SREQ_VALUE_X, SREQ_ROW2_Y - 1, SREQ_VALUE_W, SREQ_ROW_H, 2
         jsr sp_draw_air_value
 
         lda sp_mode_tmp

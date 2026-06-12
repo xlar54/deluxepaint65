@@ -83,7 +83,7 @@ FILE_DIR_ENTRY_LEN   = FILE_DIR_NAME_MAX + 1
 ; paint_state_init - establish defaults
 ;---------------------------------------------------------------------------------------
 paint_state_init:
-        lda #1                  ; foreground = white
+        lda #4                  ; foreground = white (grey-ramp top)
         sta cur_fg
         sta draw_color          ; current draw colour (left=fg / right=bg)
         lda #0                  ; background = black
@@ -152,15 +152,16 @@ _psi_clr:
 ;---------------------------------------------------------------------------------------
 ; State variables
 ;---------------------------------------------------------------------------------------
-cur_fg:         .byte 1         ; foreground colour (left button)
+cur_fg:         .byte 4         ; foreground colour (left button)
 cur_bg:         .byte 0         ; background colour (right button)
 cur_tool:       .byte 0         ; current drawing tool (TOOL_*)
 brush_index:    .byte 0         ; built-in brush strip selection, 0..9
 brush_shape:    .byte 0         ; BRUSH_* shape class
 brush_size:     .byte 0         ; radius/half-size, or sparse pattern id
 brush_paint_mode: .byte 1       ; painting mode (BPM_*); pickup auto-sets Matte
-range_lo:       .byte 8, 0, 0, 0, 0, 0  ; cycle range spans (lo >= hi = empty);
-range_hi:       .byte 15, 0, 0, 0, 0, 0 ; default range 0 = colours 8..15
+range_lo:       .byte 0, 5, 9, 12, 0, 0 ; cycle range spans (lo >= hi = empty);
+range_hi:       .byte 4, 8, 11, 14, 0, 0 ; defaults = the palette's four ramps:
+                                ; greys 0-4, fire 5-8, greens 9-11, blues 12-14
 cur_range:      .byte 0         ; selected range index ($FF = none)
 cyc_color:      .byte 0         ; Mode>Cycle current colour (snaps into range)
 custom_brush_valid: .byte 0     ; 1 = Attic custom brush descriptor/data are valid
@@ -171,7 +172,7 @@ custom_brush_hy: .byte 0        ; handle offset Y (default centre)
 custom_brush_trans: .byte 0     ; transparent colour latched at pickup time
 cfreehand_fill: .byte 0         ; 0=continuous freehand, 1=filled freehand shape
 brushsel_poly_mode: .byte 0     ; 1=polygonal brush selector until another tool is chosen
-draw_color:     .byte 1         ; colour the active draw uses (fg or bg)
+draw_color:     .byte 4         ; colour the active draw uses (fg or bg)
 sym_on:         .byte 0         ; symmetry mode: mirror drawing across the vertical centre
 grid_on:        .byte 0         ; grid mode toggle
 grid_spacing_idx: .byte 1       ; cycle index: 0=4, 1=8, 2=16, 3=32

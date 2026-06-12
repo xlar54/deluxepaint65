@@ -46,7 +46,7 @@ pointer_sprite_init:
         and #%11111110
         sta SPRITE_PRIORITY
 
-        lda #$0F                ; white arrow
+        lda #4                  ; white (ramped palette)                ; white arrow
         sta SPRITE0_COLOR
 
         ; Relocatable sprite-pointer block -> paint_sprite_ptrs in bank 0.
@@ -213,7 +213,7 @@ pointer_set_arrow:
         lda #0
         sta pointer_hot_x
         sta pointer_hot_y
-        lda #$0F                ; normal pointer colour
+        lda #4                  ; white (ramped palette)                ; normal pointer colour
         sta SPRITE0_COLOR
         lda #<(pointer_shape / 64)
         sta paint_sprite_ptrs
@@ -225,7 +225,7 @@ pointer_set_eyedropper:
         lda #0
         sta pointer_hot_x
         sta pointer_hot_y
-        lda #$0F
+        lda #4                  ; white (ramped palette)
         sta SPRITE0_COLOR
         lda #<(pointer_eyedropper_shape / 64)
         sta paint_sprite_ptrs
@@ -261,7 +261,7 @@ pointer_set_size:
         lda #0                  ; SIZE label hangs down/right from the nozzle centre
         sta pointer_hot_x
         sta pointer_hot_y
-        lda #$0F
+        lda #4                  ; white (ramped palette)
         sta SPRITE0_COLOR
         lda #<(pointer_size_shape / 64)
         sta paint_sprite_ptrs

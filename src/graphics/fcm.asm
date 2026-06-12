@@ -351,15 +351,24 @@ _ssm_rp_ramp_loop:
         rts
 
 _ssm_rp_defaults:
+        ; DPaint-style RAMPED default palette (replaces the old C64 set) so the
+        ; painting modes behave like the original:
+        ;   0-4  grey ramp   black, dk grey, grey, lt grey, white
+        ;   5-8  fire ramp   dk red, red, orange, yellow
+        ;   9-11 green ramp  dk green, green, lt green
+        ;  12-14 blue ramp   dk blue, blue, lt blue
+        ;  15    tan/skin
+        ; Default cycle ranges (state.asm) and the UI chrome constants
+        ; (layout.asm BTN_*/TITLEBAR_COL etc.) match these indices.
         ; Red channel
-        .byte $00,$0F,$0F,$00,$0F,$00,$00,$0F
-        .byte $0F,$0A,$0F,$05,$08,$09,$09,$0B
+        .byte $00,$04,$08,$0C,$0F,$08,$0D,$0F
+        .byte $0F,$00,$02,$07,$00,$03,$07,$0C
         ; Green channel
-        .byte $00,$0F,$00,$0F,$00,$0F,$00,$0F
-        .byte $06,$04,$07,$05,$08,$0F,$09,$0B
+        .byte $00,$04,$08,$0C,$0F,$00,$01,$07
+        .byte $0E,$06,$0A,$0E,$02,$06,$0C,$09
         ; Blue channel
-        .byte $00,$0F,$00,$0F,$0F,$00,$0F,$00
-        .byte $00,$00,$07,$05,$08,$09,$0F,$0B
+        .byte $00,$04,$08,$0C,$0F,$00,$01,$00
+        .byte $02,$00,$02,$07,$08,$0E,$0F,$05
 _ssm_rp_level4: .byte $00,$05,$0A,$0F
 _ssm_rp_level3: .byte $00,$08,$0F
 _ssm_rp_idx:    .byte 0

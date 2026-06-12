@@ -52,7 +52,7 @@ QUIT_BOX .macro x, y, w, h, face
         sta modal_h
         lda #\face
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -82,7 +82,7 @@ ovr_quit_main:
         jsr quit_set_outer
         jsr modal_save_under
 
-        #QUIT_BOX QUIT_X, QUIT_Y, QUIT_W, QUIT_H, 12
+        #QUIT_BOX QUIT_X, QUIT_Y, QUIT_W, QUIT_H, 2
         #QUIT_TEXT quit_title, QUIT_X + 10, QUIT_Y + 8
         #QUIT_TEXT quit_line1, QUIT_X + 18, QUIT_Y + 24
         #QUIT_TEXT quit_line2, QUIT_X + 18, QUIT_Y + 34
@@ -163,11 +163,11 @@ quit_set_outer:
         rts
 
 quit_draw_buttons:
-        #QUIT_BOX QUIT_CAN_X, QUIT_BTN_Y, QUIT_BTN_W, QUIT_BTN_H, 12
+        #QUIT_BOX QUIT_CAN_X, QUIT_BTN_Y, QUIT_BTN_W, QUIT_BTN_H, 2
         #QUIT_TEXT quit_cancel, QUIT_CAN_X + 5, QUIT_BTN_Y + 2
-        #QUIT_BOX QUIT_YES_X, QUIT_BTN_Y, QUIT_BTN_W, QUIT_BTN_H, 12
+        #QUIT_BOX QUIT_YES_X, QUIT_BTN_Y, QUIT_BTN_W, QUIT_BTN_H, 2
         #QUIT_TEXT quit_yes, QUIT_YES_X + 15, QUIT_BTN_Y + 2
-        #QUIT_BOX QUIT_NO_X, QUIT_BTN_Y, QUIT_BTN_W, QUIT_BTN_H, 12
+        #QUIT_BOX QUIT_NO_X, QUIT_BTN_Y, QUIT_BTN_W, QUIT_BTN_H, 2
         #QUIT_TEXT quit_no, QUIT_NO_X + 17, QUIT_BTN_Y + 2
         rts
 

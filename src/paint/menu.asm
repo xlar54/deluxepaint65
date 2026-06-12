@@ -18,8 +18,8 @@
 
 MENU_COUNT      = 7
 MENU_ITEM_H     = 8             ; one char cell per item
-MENU_PANEL_BG   = 12            ; light grey panel face
-MENU_HILITE_BG  = 14            ; light blue highlight bar
+MENU_PANEL_BG   = 2             ; grey panel face (ramped palette)
+MENU_HILITE_BG  = 14            ; light blue highlight bar (ramp top)
 MENU_TEXT_COL   = 0             ; black text
 TITLE_MODE_X    = 122           ; "DeluxePaint65" plus a small gap
 

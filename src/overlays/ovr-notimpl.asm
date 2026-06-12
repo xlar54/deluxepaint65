@@ -49,7 +49,7 @@ NI_BOX .macro x, y, w, h, face
         sta modal_h
         lda #\face
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -66,7 +66,7 @@ ovr_notimpl_main:
         jsr ni_set_outer
         jsr modal_save_under
 
-        #NI_BOX NI_X, NI_Y, NI_W, NI_H, 12
+        #NI_BOX NI_X, NI_Y, NI_W, NI_H, 2
         #NI_TEXT ni_title, NI_X + 18, NI_Y + 12
         #NI_TEXT ni_line, NI_X + 18, NI_Y + 24
         jsr ni_draw_ok
@@ -116,7 +116,7 @@ ni_set_outer:
         rts
 
 ni_draw_ok:
-        #NI_BOX NI_OK_X, NI_OK_Y, NI_OK_W, NI_OK_H, 12
+        #NI_BOX NI_OK_X, NI_OK_Y, NI_OK_W, NI_OK_H, 2
         #NI_TEXT ni_ok, NI_OK_X + 11, NI_OK_Y + 2
         rts
 

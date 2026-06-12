@@ -54,7 +54,7 @@ FLIPREQ_BOX .macro x, y, w, h, face
         sta modal_h
         lda #\face
         sta modal_face_col
-        lda #1
+        lda #BTN_LIGHT
         sta modal_light_col
         lda #0
         sta modal_dark_col
@@ -85,7 +85,7 @@ ovr_flip_main:
         jsr flipreq_set_outer
         jsr modal_save_under
 
-        #FLIPREQ_BOX FLIPREQ_X, FLIPREQ_Y, FLIPREQ_W, FLIPREQ_H, 12
+        #FLIPREQ_BOX FLIPREQ_X, FLIPREQ_Y, FLIPREQ_W, FLIPREQ_H, 2
         #FLIPREQ_TEXT flipreq_title, FLIPREQ_X + 10, FLIPREQ_Y + 8
         jsr flipreq_draw_buttons
 
@@ -175,11 +175,11 @@ flipreq_set_outer:
         rts
 
 flipreq_draw_buttons:
-        #FLIPREQ_BOX FLIPREQ_BTN_X, FLIPREQ_HORIZ_Y, FLIPREQ_BTN_W, FLIPREQ_BTN_H, 12
+        #FLIPREQ_BOX FLIPREQ_BTN_X, FLIPREQ_HORIZ_Y, FLIPREQ_BTN_W, FLIPREQ_BTN_H, 2
         #FLIPREQ_TEXT flipreq_horiz, FLIPREQ_BTN_X + 8, FLIPREQ_HORIZ_Y + 2
-        #FLIPREQ_BOX FLIPREQ_BTN_X, FLIPREQ_VERT_Y, FLIPREQ_BTN_W, FLIPREQ_BTN_H, 12
+        #FLIPREQ_BOX FLIPREQ_BTN_X, FLIPREQ_VERT_Y, FLIPREQ_BTN_W, FLIPREQ_BTN_H, 2
         #FLIPREQ_TEXT flipreq_vert, FLIPREQ_BTN_X + 8, FLIPREQ_VERT_Y + 2
-        #FLIPREQ_BOX FLIPREQ_BTN_X, FLIPREQ_CAN_Y, FLIPREQ_BTN_W, FLIPREQ_BTN_H, 12
+        #FLIPREQ_BOX FLIPREQ_BTN_X, FLIPREQ_CAN_Y, FLIPREQ_BTN_W, FLIPREQ_BTN_H, 2
         #FLIPREQ_TEXT flipreq_cancel, FLIPREQ_BTN_X + 8, FLIPREQ_CAN_Y + 2
         rts
 
