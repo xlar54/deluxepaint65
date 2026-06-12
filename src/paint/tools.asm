@@ -2977,6 +2977,7 @@ tool_brushpoly_lift:
 tool_brush_float_handle:
         jsr tool_in_canvas
         bcs _tbf_in_canvas
+        jsr tbf_end_stroke      ; a drag that wandered off the canvas ends here
         lda tool_has_prev
         beq _tbf_done
         jsr tool_restore_prev
@@ -2987,10 +2988,12 @@ _tbf_done:
 
 _tbf_in_canvas:
         jsr tool_clip_canvas
-        lda mouse_left_click
-        ora mouse_right_click
-        bne _tbf_drop
+        lda mouse_buttons
+        and #(MOUSE_BUTTON_LEFT | MOUSE_BUTTON_RIGHT)
+        bne _tbf_paint
+        jsr tbf_end_stroke      ; button released -> seal the painted trail
 
+        ; --- hover: the captured brush follows the cursor as a preview ---
         lda tool_has_prev
         beq _tbf_preview_clean
         jsr tool_restore_prev
@@ -3003,26 +3006,44 @@ _tbf_preview_clean:
         sta tool_has_prev
         jmp tool_clip_off
 
-_tbf_drop:
-        lda tool_has_prev
-        beq _tbf_drop_clean
+_tbf_paint:
+        ; --- held: freehand-paint with the captured brush (DPaint: the pickup IS
+        ; the current brush - a click leaves one copy, dragging paints a trail).
+        ; brush_stroke interpolates; brush_dab dispatches BRUSH_CUSTOM. The float
+        ; stays active until another brush or tool is selected (tool_cancel_edit).
+        lda bsr_float_paint
+        bne _tbf_paint_go
+        lda tool_has_prev       ; stroke start: take the hover preview off screen
+        beq _tbf_paint_undo
         jsr tool_restore_prev
-_tbf_drop_clean:
-        jsr tool_clamp_cursor
-        lda bsr_float_cut
-        bne _tbf_drop_draw
-        jsr undo_capture
-_tbf_drop_draw:
-        jsr tool_brush_float_draw
-        ; DPaint: the captured brush KEEPS following the cursor and stamps a copy
-        ; on every click until another brush or tool is selected (both of those
-        ; paths cancel the float via tool_cancel_edit). bsr_float_active stays set;
-        ; refresh the float snapshot so the next preview restore preserves the
-        ; copy we just stamped instead of erasing it with stale pixels.
         lda #0
-        sta bsr_float_cut       ; after the first drop, later stamps are plain copies
-        jsr tool_clip_off
-        jmp tool_snapshot_page  ; re-snapshot (also clears tool_has_prev)
+        sta tool_has_prev
+_tbf_paint_undo:
+        lda bsr_float_cut
+        bne _tbf_paint_arm      ; the cut already captured undo at pickup
+        jsr undo_capture
+_tbf_paint_arm:
+        lda #0
+        sta bsr_float_cut       ; later strokes are plain copies with their own undo
+        sta stroke_active       ; fresh stroke: first dab stamps at the cursor
+        lda #1
+        sta bsr_float_paint
+_tbf_paint_go:
+        jsr brush_stroke
+        jmp tool_clip_off
+
+;---------------------------------------------------------------------------------------
+; tbf_end_stroke - if a float paint-stroke was running, close it: stop the stroke and
+; re-snapshot the page so the hover preview's restores preserve the painted trail.
+;---------------------------------------------------------------------------------------
+tbf_end_stroke:
+        lda bsr_float_paint
+        bne +
+        rts
++       lda #0
+        sta bsr_float_paint
+        sta stroke_active
+        jmp tool_snapshot_page  ; also clears tool_has_prev
 
 tool_brush_float_draw:
         lda cur_cx
@@ -4541,6 +4562,7 @@ tool_clear_edit_state:
         sta pg_filled_mode
         sta bsr_float_active
         sta bsr_float_cut
+        sta bsr_float_paint
         sta tx_active
         sta stroke_active
         sta air_active
@@ -4627,6 +4649,7 @@ bsr_py:           .byte 0
 bsr_rows:         .byte 0
 bsr_float_active: .byte 0       ; 1 = picked-up brush is floating under the cursor until drop
 bsr_float_cut:    .byte 0       ; 1 = floating brush already captured undo before source clear
+bsr_float_paint:  .byte 0       ; 1 = float paint-stroke in progress (button held)
 
 ab_rng:           .byte $A5     ; airbrush LFSR seed
 ab_dx:            .byte 0
