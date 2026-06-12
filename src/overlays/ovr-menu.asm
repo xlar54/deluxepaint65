@@ -29,7 +29,7 @@
 mpanel_x_lo:    .byte <2, <62, <106, <142, <178, <208, <224
 mpanel_x_hi:    .byte >2, >62, >106, >142, >178, >208, >224
 mpanel_w:       .byte 136, 80, 72, 80, 96, 112, 96
-mitemcount:     .byte 11, 10, 10, 7, 9, 7, 11
+mitemcount:     .byte 11, 10, 9, 7, 9, 7, 11
 mitems_lo:      .byte <items_picture, <items_brush, <items_mode, <items_anim, <items_color, <items_effect, <items_prefs
 mitems_hi:      .byte >items_picture, >items_brush, >items_mode, >items_anim, >items_color, >items_effect, >items_prefs
 
@@ -61,7 +61,9 @@ s_handle:       .text "Handle", 0
 s_blend:        .text "Blend", 0
 s_smooth:       .text "Smooth", 0
 s_mix:          .text "Mix", 0
-s_hbrite:       .text "HBrite", 0
+; HBrite removed: it is the Amiga Extra-Half-Brite hardware trick (32+32 colour
+; registers) and does not exist on the MEGA65. The manual itself greys it out on
+; machines without the hardware.
 
 s_animbrush:    .text "AnimBrush", 0
 s_move:         .text "Move...", 0
@@ -132,7 +134,6 @@ items_mode:
         .byte <s_cycle, >s_cycle, CMD_MODE_CYCLE
         .byte <s_smooth, >s_smooth, CMD_NOTIMPL
         .byte <s_mix, >s_mix, CMD_NOTIMPL
-        .byte <s_hbrite, >s_hbrite, CMD_NOTIMPL
 items_anim:
         .byte <s_animbrush, >s_animbrush, CMD_NOTIMPL
         .byte <s_load, >s_load, CMD_NOTIMPL
