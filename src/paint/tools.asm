@@ -2612,11 +2612,16 @@ _tbc_finish:
         lda #0
         sta tool_drag_active
         sta tool_has_prev
+        sta brush_paint_mode    ; manual: "Matte is the default mode when you
+                                ; create a custom brush using the Brush Selector"
         jsr tool_clip_off
         lda #TOOL_DFREEHAND
         sta cur_tool
         jsr ui_tools_all
-        jmp ui_brush_bank
+        jsr ui_brush_bank
+        lda #<s_matte           ; title status shows the painting mode
+        ldx #>s_matte
+        jmp menu_update_title_status
 
 tool_brushsel_draw_outline:
         jsr tool_brushsel_bounds

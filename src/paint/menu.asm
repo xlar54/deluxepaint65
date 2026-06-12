@@ -32,6 +32,8 @@ CMD_DELETE      = 4
 CMD_QUIT        = 5
 CMD_FLIP        = 6
 CMD_NOTIMPL     = 7
+CMD_MODE_MATTE  = 8
+CMD_MODE_COLOR  = 9
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -60,6 +62,7 @@ s_prefs_t:      .text "Prefs", 0
 ; Status strings referenced by the resident dispatcher / title status line.
 ; (s_color_mode is also referenced by the overlay's Mode item table via main.lbl.)
 s_color_mode:   .text "Color", 0
+s_matte:        .text "Matte", 0
 s_file_saved:   .text "Saved", 0
 s_file_loaded:  .text "Loaded", 0
 s_file_deleted: .text "Deleted", 0
@@ -215,7 +218,19 @@ menu_shortcut_update:
         beq _msu_about_open
         cmp #$51                ; 'Q' = Picture>Quit keyboard equivalent
         beq _msu_quit_key
+        cmp #$F1                ; F1 = Mode>Matte (manual keyboard equivalent)
+        beq _msu_matte
+        cmp #$F2                ; F2 = Mode>Color
+        beq _msu_color
         rts
+_msu_matte:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_matte
+_msu_color:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_color
 _msu_question:
         lda cur_tool
         cmp #TOOL_TEXT
@@ -316,10 +331,36 @@ _md_chk_flip:
         jmp menu_set_title_status
 _md_chk_notimpl:
         cmp #CMD_NOTIMPL
-        bne _md_done
+        bne _md_chk_matte
         jmp ovr_notimpl_invoke
+_md_chk_matte:
+        cmp #CMD_MODE_MATTE
+        bne _md_chk_color
+        jmp menu_set_mode_matte
+_md_chk_color:
+        cmp #CMD_MODE_COLOR
+        bne _md_done
+        jmp menu_set_mode_color
 _md_done:
         rts
+
+;---------------------------------------------------------------------------------------
+; Mode>Matte / Mode>Color - custom-brush painting mode (manual F1/F2). Matte paints
+; with the brush's own colours; Color paints the brush shape in the current FG.
+; The title status line shows the active mode.
+;---------------------------------------------------------------------------------------
+menu_set_mode_matte:
+        lda #0
+        sta brush_paint_mode
+        lda #<s_matte
+        ldx #>s_matte
+        jmp menu_update_title_status
+menu_set_mode_color:
+        lda #1
+        sta brush_paint_mode
+        lda #<s_color_mode
+        ldx #>s_color_mode
+        jmp menu_update_title_status
 
 menu_quit_request:
         jsr ovr_quit_invoke

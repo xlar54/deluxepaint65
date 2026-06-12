@@ -84,6 +84,9 @@ paint_state_init:
         sta brush_index
         sta brush_shape
         sta custom_brush_valid
+        lda #1                  ; built-in brushes paint in FG = Color mode (title status)
+        sta brush_paint_mode
+        lda #0
         sta cfreehand_fill
         sta brushsel_poly_mode
         lda #1                  ; default grid spacing index = 8x8
@@ -142,6 +145,8 @@ cur_tool:       .byte 0         ; current drawing tool (TOOL_*)
 brush_index:    .byte 0         ; built-in brush strip selection, 0..9
 brush_shape:    .byte 0         ; BRUSH_* shape class
 brush_size:     .byte 0         ; radius/half-size, or sparse pattern id
+brush_paint_mode: .byte 1       ; custom-brush painting mode: 0=Matte (brush colours),
+                                ; 1=Color (shape in cur_fg); pickup auto-sets Matte
 custom_brush_valid: .byte 0     ; 1 = Attic custom brush descriptor/data are valid
 custom_brush_w: .word 0         ; captured brush width in pixels
 custom_brush_h: .byte 0         ; captured brush height in pixels

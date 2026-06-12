@@ -378,6 +378,11 @@ _cbd_col:
         lda cb_colval
         cmp custom_brush_trans
         beq _cbd_skip
+        lda brush_paint_mode    ; Mode>Color (F2): the brush SHAPE painted in the
+        beq _cbd_matte          ; current foreground; Matte (F1) keeps brush colours
+        lda cur_fg
+        sta cb_colval
+_cbd_matte:
         lda cb_px
         sta plot_x
         lda cb_px+1

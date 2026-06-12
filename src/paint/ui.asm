@@ -1453,7 +1453,13 @@ _uhc_pal_swatches:
         jsr ui_palette_hit
         bcc _uhc_done
         sta uhc_tmp
+        ; DPaint: choosing a colour never drops a picked-up brush (the manual's
+        ; tutorial clicks a colour mid-float, then Mode>Color recolours it).
+        ; A floating brush has no other edit in progress, so skip the cancel.
+        lda bsr_float_active
+        bne _uhc_pal_keep
         jsr tool_cancel_edit
+_uhc_pal_keep:
         lda uhc_tmp
         sta cur_fg
         jsr ui_colorind
