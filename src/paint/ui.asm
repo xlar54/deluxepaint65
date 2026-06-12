@@ -1344,10 +1344,21 @@ _uhc_col0:
         beq _uhc_mag
         cmp #TOOL_ZOOM
         beq _uhc_zoom
-        ; normal tool select - leave magnify (or cancel its pick) first if active
+        ; Normal tool select: cancel an armed region-pick, but KEEP an active
+        ; magnify session - DPaint: "You can use any other tool on either side of
+        ; the screen in Magnify mode". The brush selector is the one exception:
+        ; its marquee/float machinery owns the $50000 snapshot page, which is the
+        ; live magnify SOURCE, so picking it exits magnify first.
+        lda mag_pick
+        beq _uhc_magkeep
+        jsr mag_leave           ; still choosing a region -> cancel the pick
+        bra _uhc_seltool
+_uhc_magkeep:
         lda mag_on
-        ora mag_pick
         beq _uhc_seltool
+        lda uhc_tmp
+        cmp #TOOL_BRUSHSEL
+        bne _uhc_seltool
         jsr mag_leave
 _uhc_seltool:
         jsr tool_cancel_edit

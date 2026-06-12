@@ -548,12 +548,15 @@ mag_handle_impl:
         sta mouse_y
         lda #0
         sta mag_suppress        ; ENABLE the draw redirect for the tool only
-        ; dispatch the selected tool (shapes commit-only; curve unsupported here)
+        ; dispatch the selected tool (shapes commit-only; curve unsupported here;
+        ; brushsel's marquee owns the $50000 snapshot = the magnify source - skip it)
         ldx cur_tool
         lda tool_class,x
         cmp #TC_SHAPE
         beq _mh_shape
         cmp #TC_CURVE
+        beq _mh_restore
+        cmp #TC_BRUSHSEL
         beq _mh_restore
         jsr th_normal
         bra _mh_restore

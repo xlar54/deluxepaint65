@@ -500,7 +500,11 @@ air_dabs_table:   .byte 4, 6, 8, 10
 ; The SIZE label is a hardware sprite; the solid circle is a temporary canvas preview.
 ;---------------------------------------------------------------------------------------
 air_size_invoke:
-        lda #TOOL_AIRBRUSH
+        lda mag_on              ; sizing previews via the $50000 snapshot page,
+        ora mag_pick            ; which is the live magnify source - refuse while
+        beq +                   ; magnify owns it (spraying still works in the zoom)
+        rts
++       lda #TOOL_AIRBRUSH
         sta cur_tool
         lda #1
         sta air_size_active
