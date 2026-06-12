@@ -39,6 +39,9 @@ CMD_MODE_SMEAR  = 11
 CMD_MODE_SHADE  = 12
 CMD_MODE_CYCLE  = 13
 CMD_RANGES      = 14
+CMD_MODE_BLEND  = 15
+CMD_MODE_SMOOTH = 16
+CMD_MODE_MIX    = 17
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -72,6 +75,9 @@ s_replc:        .text "Replc", 0
 s_smear:        .text "Smear", 0
 s_shade:        .text "Shade", 0
 s_cycle:        .text "Cycle", 0
+s_blend:        .text "Blend", 0
+s_smooth:       .text "Smooth", 0
+s_mix:          .text "Mix", 0
 s_file_saved:   .text "Saved", 0
 s_file_loaded:  .text "Loaded", 0
 s_file_deleted: .text "Deleted", 0
@@ -237,9 +243,27 @@ menu_shortcut_update:
         beq _msu_smear
         cmp #$F5                ; F5 = Mode>Shade
         beq _msu_shade
+        cmp #$F6                ; F6 = Mode>Blend
+        beq _msu_blend
         cmp #$F7                ; F7 = Mode>Cycle
         beq _msu_cycle
+        cmp #$F8                ; F8 = Mode>Smooth
+        beq _msu_smooth
+        cmp #$F9                ; F9 = Mode>Mix
+        beq _msu_mix
         rts
+_msu_blend:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_blend
+_msu_smooth:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_smooth
+_msu_mix:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_mix
 _msu_shade:
         lda #0
         sta KEY_ASCII
@@ -392,8 +416,20 @@ _md_chk_cycle:
         jmp menu_set_mode_cycle
 _md_chk_ranges:
         cmp #CMD_RANGES
-        bne _md_done
+        bne _md_chk_blend
         jmp ovr_range_invoke
+_md_chk_blend:
+        cmp #CMD_MODE_BLEND
+        bne _md_chk_smooth
+        jmp menu_set_mode_blend
+_md_chk_smooth:
+        cmp #CMD_MODE_SMOOTH
+        bne _md_chk_mix
+        jmp menu_set_mode_smooth
+_md_chk_mix:
+        cmp #CMD_MODE_MIX
+        bne _md_done
+        jmp menu_set_mode_mix
 _md_done:
         rts
 
@@ -439,6 +475,24 @@ menu_set_mode_cycle:
         sta cyc_color
         lda #<s_cycle
         ldx #>s_cycle
+        jmp menu_update_title_status
+menu_set_mode_blend:
+        lda #BPM_BLEND
+        sta brush_paint_mode
+        lda #<s_blend
+        ldx #>s_blend
+        jmp menu_update_title_status
+menu_set_mode_smooth:
+        lda #BPM_SMOOTH
+        sta brush_paint_mode
+        lda #<s_smooth
+        ldx #>s_smooth
+        jmp menu_update_title_status
+menu_set_mode_mix:
+        lda #BPM_MIX
+        sta brush_paint_mode
+        lda #<s_mix
+        ldx #>s_mix
         jmp menu_update_title_status
 
 menu_quit_request:

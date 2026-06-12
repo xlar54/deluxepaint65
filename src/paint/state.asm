@@ -36,6 +36,9 @@ BPM_REPLC       = 2     ; F3: brush in original form, NO transparency
 BPM_SMEAR       = 3     ; F4: drags the colours under the brush along the stroke
 BPM_SHADE       = 4     ; F5: range colours under the brush step up/down (saturating)
 BPM_CYCLE       = 5     ; F7: paints stepping through the selected range per dab
+BPM_BLEND       = 6     ; F6: runs colours together via palette averaging
+BPM_SMOOTH      = 7     ; F8: softens edges (neighbour average under the brush)
+BPM_MIX         = 8     ; F9: brush colour mixes 50/50 with the page
 
 RANGE_COUNT     = 6     ; DPaint IV cycle ranges (contiguous palette index spans)
 

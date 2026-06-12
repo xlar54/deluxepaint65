@@ -56,11 +56,8 @@ s_rotate:       .text "Rotate", 0
 s_bend:         .text "Bend", 0
 s_handle:       .text "Handle", 0
 
-; s_matte/s_color_mode/s_replc/s_smear/s_shade/s_cycle live resident (title
-; status line); referenced via main.lbl.
-s_blend:        .text "Blend", 0
-s_smooth:       .text "Smooth", 0
-s_mix:          .text "Mix", 0
+; All Mode names (matte/color/replc/smear/shade/cycle/blend/smooth/mix) live
+; resident for the title status line; referenced via main.lbl.
 ; HBrite removed: it is the Amiga Extra-Half-Brite hardware trick (32+32 colour
 ; registers) and does not exist on the MEGA65. The manual itself greys it out on
 ; machines without the hardware.
@@ -130,10 +127,10 @@ items_mode:
         .byte <s_replc, >s_replc, CMD_MODE_REPLC
         .byte <s_smear, >s_smear, CMD_MODE_SMEAR
         .byte <s_shade, >s_shade, CMD_MODE_SHADE
-        .byte <s_blend, >s_blend, CMD_NOTIMPL
+        .byte <s_blend, >s_blend, CMD_MODE_BLEND
         .byte <s_cycle, >s_cycle, CMD_MODE_CYCLE
-        .byte <s_smooth, >s_smooth, CMD_NOTIMPL
-        .byte <s_mix, >s_mix, CMD_NOTIMPL
+        .byte <s_smooth, >s_smooth, CMD_MODE_SMOOTH
+        .byte <s_mix, >s_mix, CMD_MODE_MIX
 items_anim:
         .byte <s_animbrush, >s_animbrush, CMD_NOTIMPL
         .byte <s_load, >s_load, CMD_NOTIMPL

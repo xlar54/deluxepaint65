@@ -241,6 +241,18 @@ _bd_notsmear:
         bne _bd_notshade
         jmp shade_dab
 _bd_notshade:
+        cmp #BPM_BLEND          ; Blend (F6): smear, but averaging via the mix LUT
+        bne _bd_notblend
+        jmp blend_dab
+_bd_notblend:
+        cmp #BPM_SMOOTH         ; Smooth (F8): neighbour-average under the brush
+        bne _bd_notsmooth
+        jmp smooth_dab
+_bd_notsmooth:
+        cmp #BPM_MIX            ; Mix (F9): brush colour mixes 50/50 with the page
+        bne _bd_notmix
+        jmp mix_dab
+_bd_notmix:
         cmp #BPM_CYCLE          ; Cycle (F7): advance the cycle colour, then paint
         bne _bd_dispatch
         jsr cycle_advance_color
@@ -717,8 +729,13 @@ bd_plus_dy:     .byte $00, $00, $00, $FF, $01
 ; through the redirect. Writes are clipped by the caller's canvas clip window.
 ;=======================================================================================
 smear_dab:
-        lda #0
-        sta sm_mode             ; per-pixel op = smear copy
+        lda #0                  ; per-pixel op = smear copy
+        sta sm_mode
+        bra sm_delta_walk
+blend_dab:
+        lda #2                  ; per-pixel op = blend (average via mixlut)
+        sta sm_mode
+sm_delta_walk:
         ; delta = dab - previous dab; remember the new position
         sec
         lda dab_x
@@ -860,6 +877,8 @@ _smc_col:
         sta sm_cx+1
         lda cb_py
         sta sm_cy
+        lda cb_colval           ; Mix: each custom-brush pixel mixes its own colour
+        sta sm_mixcol
         jsr sm_pixel_op
 _smc_skip:
         inc cb_px
@@ -885,8 +904,16 @@ _smc_skip:
 ;       or down (right button) within the selected range, saturating at the ends
 sm_pixel_op:
         lda sm_mode
-        beq sm_copy_pixel
-        jmp sm_shade_pixel
+        beq sm_copy_pixel       ; 0 = smear copy
+        cmp #2
+        beq sm_copy_pixel       ; 2 = blend (same source math; differs at the write)
+        cmp #1
+        bne +
+        jmp sm_shade_pixel      ; 1 = shade
++       cmp #3
+        bne +
+        jmp sm_mix_pixel        ; 3 = mix
++       jmp sm_smooth_pixel     ; 4 = smooth
 
 sm_copy_pixel:
         ; source x = sm_cx - sign-extended sm_dx
@@ -934,14 +961,29 @@ _smcp_ypos:
 _smcp_read:
         sty plot_y
         jsr get_pixel
-        sta sm_col
-        ; write at the footprint pixel itself
+        sta sm_col              ; colour one stroke-step behind
         lda sm_cx
         sta plot_x
         lda sm_cx+1
         sta plot_x+1
         lda sm_cy
         sta plot_y
+        lda sm_mode
+        beq _smcp_write         ; smear: copy the source colour as-is
+        jsr get_pixel           ; blend: nearest palette colour to avg(src, dest)
+        and #$0F
+        sta sm_tmp
+        lda sm_col
+        and #$0F
+        asl
+        asl
+        asl
+        asl
+        ora sm_tmp
+        tax
+        lda mixlut,x
+        sta sm_col
+_smcp_write:
         lda sm_col
         sta plot_col
         jsr canvas_plot
@@ -1080,3 +1122,256 @@ _rsf_next:
         cpx #RANGE_COUNT
         bcc _rsf_loop
         rts
+
+;=======================================================================================
+; mix_dab / smooth_dab - footprint-walk entries for the LUT-based modes.
+;=======================================================================================
+mix_dab:
+        lda draw_color          ; built-in brushes mix the active draw colour;
+        sta sm_mixcol           ; the custom-brush walk overrides per brush pixel
+        lda #3
+        sta sm_mode
+        jmp sm_shape_walk
+
+smooth_dab:
+        lda #4
+        sta sm_mode
+        jmp sm_shape_walk
+
+; sm_mix_pixel - canvas[P] = mixlut[brush colour][canvas[P]]
+sm_mix_pixel:
+        lda sm_cx
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
+        lda sm_cy
+        sta plot_y
+        jsr get_pixel
+        and #$0F
+        sta sm_tmp
+        lda sm_mixcol
+        and #$0F
+        asl
+        asl
+        asl
+        asl
+        ora sm_tmp
+        tax
+        lda mixlut,x
+        sta plot_col            ; plot coords still hold P
+        jmp canvas_plot
+
+; sm_smooth_pixel - canvas[P] = mix(mix(left,right), mix(up,down)); pixels on the
+; canvas border are left untouched so every neighbour read stays on the canvas.
+sm_smooth_pixel:
+        lda sm_cx+1
+        bne _ssm_xhi
+        lda sm_cx
+        beq _ssm_done           ; x == 0
+        bra _ssm_ychk
+_ssm_xhi:
+        lda sm_cx
+        cmp #<CANVAS_X1
+        beq _ssm_done           ; x == CANVAS_X1 (high byte is already 1 here)
+_ssm_ychk:
+        lda sm_cy
+        cmp #CANVAS_Y0
+        beq _ssm_done
+        cmp #CANVAS_Y1
+        beq _ssm_done
+        ; m1 = mix(left, right)
+        sec
+        lda sm_cx
+        sbc #1
+        sta plot_x
+        lda sm_cx+1
+        sbc #0
+        sta plot_x+1
+        lda sm_cy
+        sta plot_y
+        jsr get_pixel
+        and #$0F
+        sta sm_n1
+        clc
+        lda sm_cx
+        adc #1
+        sta plot_x
+        lda sm_cx+1
+        adc #0
+        sta plot_x+1
+        jsr get_pixel
+        and #$0F
+        sta sm_tmp
+        lda sm_n1
+        asl
+        asl
+        asl
+        asl
+        ora sm_tmp
+        tax
+        lda mixlut,x
+        sta sm_n1
+        ; m2 = mix(up, down)
+        lda sm_cx
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
+        lda sm_cy
+        sec
+        sbc #1
+        sta plot_y
+        jsr get_pixel
+        and #$0F
+        sta sm_n2
+        lda sm_cy
+        clc
+        adc #1
+        sta plot_y
+        jsr get_pixel
+        and #$0F
+        sta sm_tmp
+        lda sm_n2
+        asl
+        asl
+        asl
+        asl
+        ora sm_tmp
+        tax
+        lda mixlut,x
+        sta sm_tmp
+        ; P = mix(m1, m2)
+        lda sm_n1
+        asl
+        asl
+        asl
+        asl
+        ora sm_tmp
+        tax
+        lda sm_cy
+        sta plot_y
+        lda mixlut,x
+        sta plot_col
+        jsr canvas_plot
+_ssm_done:
+        rts
+
+;=======================================================================================
+; mixlut_build - 16x16 "nearest palette colour to the average of a and b" table for
+; Blend/Smooth/Mix. Palette bytes at $D100/$D200/$D300 are nibble-duplicated ($VV),
+; so AND #$0F yields the linear 4-bit channel. Brute force: 256 pairs x 16
+; candidates, Manhattan distance - about a millisecond at 40MHz. Re-run after any
+; palette change. (Upgrade path: 256x256 LUT in Attic when 256-colour palettes land.)
+;=======================================================================================
+mixlut_build:
+        ldx #15
+_mlb_pal:
+        lda $D100,x
+        and #$0F
+        sta ml_r,x
+        lda $D200,x
+        and #$0F
+        sta ml_g,x
+        lda $D300,x
+        and #$0F
+        sta ml_b,x
+        dex
+        bpl _mlb_pal
+
+        lda #0
+        sta ml_a
+_mlb_a:
+        lda #0
+        sta ml_bcol
+_mlb_b:
+        ldx ml_a                ; target = per-channel average of a and b
+        ldy ml_bcol
+        clc
+        lda ml_r,x
+        adc ml_r,y
+        lsr
+        sta ml_tr
+        clc
+        lda ml_g,x
+        adc ml_g,y
+        lsr
+        sta ml_tg
+        clc
+        lda ml_b,x
+        adc ml_b,y
+        lsr
+        sta ml_tb
+        lda #$7F
+        sta ml_best
+        lda #0
+        sta ml_c
+_mlb_c:
+        ldx ml_c
+        lda ml_r,x
+        sec
+        sbc ml_tr
+        bcs +
+        eor #$FF
+        adc #1
++       sta ml_d
+        lda ml_g,x
+        sec
+        sbc ml_tg
+        bcs +
+        eor #$FF
+        adc #1
++       clc
+        adc ml_d
+        sta ml_d
+        lda ml_b,x
+        sec
+        sbc ml_tb
+        bcs +
+        eor #$FF
+        adc #1
++       clc
+        adc ml_d
+        cmp ml_best
+        bcs _mlb_next
+        sta ml_best
+        lda ml_c
+        sta ml_pick
+_mlb_next:
+        inc ml_c
+        lda ml_c
+        cmp #16
+        bne _mlb_c
+        lda ml_a
+        asl
+        asl
+        asl
+        asl
+        ora ml_bcol
+        tax
+        lda ml_pick
+        sta mixlut,x
+        inc ml_bcol
+        lda ml_bcol
+        cmp #16
+        bne _mlb_b
+        inc ml_a
+        lda ml_a
+        cmp #16
+        bne _mlb_a
+        rts
+
+mixlut:         .fill 256, 0    ; [a*16+b] = nearest palette colour to avg(a, b)
+ml_r:           .fill 16, 0     ; linear 4-bit palette shadow
+ml_g:           .fill 16, 0
+ml_b:           .fill 16, 0
+ml_a:           .byte 0
+ml_bcol:        .byte 0
+ml_c:           .byte 0
+ml_tr:          .byte 0
+ml_tg:          .byte 0
+ml_tb:          .byte 0
+ml_d:           .byte 0
+ml_best:        .byte 0
+ml_pick:        .byte 0
+sm_mixcol:      .byte 0         ; Mix: the colour being mixed onto the page
+sm_n1:          .byte 0         ; Smooth scratch
+sm_n2:          .byte 0

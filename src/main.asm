@@ -231,6 +231,7 @@ main:
         jsr set_screen_mode
         jsr restore_default_palette     ; standard 16 colours visible as 0..15
         jsr canvas_mode_init            ; active canvas mode descriptor = Lo-Res FCM8
+        jsr mixlut_build                ; Blend/Smooth/Mix colour-average table
 
         lda #$00
         sta BORDERCOL
