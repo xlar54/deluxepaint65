@@ -25,7 +25,7 @@ Reference manuals in repo root: `DeluxePaint_IV_Manual.txt` (primary), PDF along
 |---|---|
 | `$2001-$9FFF` | Resident program (`src/main.asm` + paint modules + graphics lib). Guarded by `.cerror * > $A000`. |
 | `$A000-$AFFF` | **MODAL overlay window** (`OVR_WINDOW_*`): call → run → RTS → forget. Requesters, workers, menus. One at a time. |
-| `$B000-$BFFF` | **MODE overlay window** (`OVR_MODE_WINDOW_*`): reserved for ONE persistent paint mode (magnify; later stencil/perspective). Stays loaded for the whole mode session so modal overlays at `$A000` can run concurrently (e.g. flood fill inside magnify). Proven executable RAM. |
+| `$B000-$BFFF` | **MODE overlay window** (`OVR_MODE_WINDOW_*`): ONE persistent paint mode. Occupied by `ovr-mag` (magnify) while magnify is armed/active; later stencil/perspective. Stays loaded for the whole mode session so modal overlays at `$A000` can run concurrently (e.g. flood fill inside magnify). Loaded on demand by `ovr_mag_ensure`, tracked by `ovr_mag_loaded`; resident stubs in `paint/tools.asm` front the fixed entry table. |
 | `$10000-$11FFF` | **RESERVED — C65 KERNAL DOS variables. DO NOT USE.** Clobbered by any disk I/O. |
 | `$12000` | Screen RAM (FCM char-code map). Deliberately past the DOS area. |
 | `$1F800-$1FFFF` | C65 colour-RAM window (first 2K of colour RAM) — avoid as general RAM. |
@@ -42,7 +42,7 @@ Colour RAM is always addressed as **`$FF80000`** (32-bit, full 32K) — never `$
 | `$8010000` | Undo page (one full framebuffer) |
 | `$8020000` | Custom brush capture (row-major pixels) |
 | `$8030000` | Modal save-under scratch (menus/requesters) |
-| `$8040000`+ | Overlay PRG slots, 4KB apart: about `$0000`, fill `$1000`, file `$2000` (8KB), flood `$4000`, quit `$5000`, flip `$6000`, notimpl `$7000`, spacing `$8000`, menu `$9000` |
+| `$8040000`+ | Overlay PRG slots, 4KB apart: about `$0000`, fill `$1000`, file `$2000` (8KB), flood `$4000`, quit `$5000`, flip `$6000`, notimpl `$7000`, spacing `$8000`, menu `$9000`, mag `$A000` |
 
 ## Overlay system (the central architecture)
 
