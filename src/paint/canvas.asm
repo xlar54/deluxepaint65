@@ -232,6 +232,11 @@ _bsy_dec:
 ; brush_dab - lay the selected built-in/custom brush at (dab_x, dab_y).
 ;---------------------------------------------------------------------------------------
 brush_dab:
+        lda brush_paint_mode    ; Smear (F4) replaces the whole dab pipeline:
+        cmp #BPM_SMEAR          ; the brush drags canvas colours, paints none
+        bne _bd_notsmear
+        jmp smear_dab
+_bd_notsmear:
         lda brush_shape
         cmp #BRUSH_CUSTOM
         beq _bd_custom
@@ -375,14 +380,18 @@ _cbd_col:
         lda [CB_PTR],z
         sta cb_colval
         jsr cb_ptr_inc
+        lda brush_paint_mode
+        cmp #BPM_REPLC          ; Replc (F3): original form, NO transparency
+        beq _cbd_draw
         lda cb_colval
         cmp custom_brush_trans
         beq _cbd_skip
-        lda brush_paint_mode    ; Mode>Color (F2): the brush SHAPE painted in the
-        beq _cbd_matte          ; current foreground; Matte (F1) keeps brush colours
+        lda brush_paint_mode
+        cmp #BPM_COLOR          ; Color (F2): the brush SHAPE in the current FG;
+        bne _cbd_draw           ; Matte (F1) and others keep the brush colours
         lda cur_fg
         sta cb_colval
-_cbd_matte:
+_cbd_draw:
         lda cb_px
         sta plot_x
         lda cb_px+1
@@ -682,3 +691,252 @@ bd_sparse1_dx:  .byte $FE, $01, $FF, $03        ; four scattered dots
 bd_sparse1_dy:  .byte $FF, $00, $02, $01
 bd_plus_dx:     .byte $00, $FF, $01, $00, $00
 bd_plus_dy:     .byte $00, $00, $00, $FF, $01
+
+;=======================================================================================
+; smear_dab - Mode>Smear (F4): each footprint pixel at P copies the canvas colour
+; from P - delta, where delta is the step from the previous dab (consecutive
+; brush_stroke dabs are 1 px apart, so colours get dragged along the stroke). A jump
+; of more than 2 px starts a fresh smear (delta 0 = pixel copies itself = no-op).
+; Built-in brushes use a square footprint of the brush size (round approximated);
+; the custom brush uses its non-transparent pixel mask. Brush colour is irrelevant.
+; Works inside magnify for free: get_pixel reads the source, canvas_plot commits
+; through the redirect. Writes are clipped by the caller's canvas clip window.
+;=======================================================================================
+smear_dab:
+        ; delta = dab - previous dab; remember the new position
+        sec
+        lda dab_x
+        sbc sm_px
+        sta sm_dx
+        lda dab_x+1
+        sbc sm_px+1
+        sta sm_tmp              ; high byte of the 16-bit x difference
+        sec
+        lda dab_y
+        sbc sm_py
+        sta sm_dy
+        lda dab_x
+        sta sm_px
+        lda dab_x+1
+        sta sm_px+1
+        lda dab_y
+        sta sm_py
+        ; continuity: |dx| <= 2 (16-bit aware) and |dy| <= 2, else fresh smear
+        lda sm_tmp
+        beq _sm_dxpos
+        cmp #$FF
+        bne _sm_fresh
+        lda sm_dx               ; negative dx: only $FE/$FF qualify
+        cmp #$FE
+        bcs _sm_chky
+        bra _sm_fresh
+_sm_dxpos:
+        lda sm_dx               ; positive dx: only 0..2 qualify
+        cmp #3
+        bcc _sm_chky
+_sm_fresh:
+        lda #0
+        sta sm_dx
+        sta sm_dy
+        bra _sm_shape
+_sm_chky:
+        lda sm_dy
+        cmp #3
+        bcc _sm_shape           ; 0..2
+        cmp #$FE
+        bcs _sm_shape           ; -1/-2
+        bra _sm_fresh
+_sm_shape:
+        lda brush_shape
+        cmp #BRUSH_CUSTOM
+        beq _sm_custom
+
+        ; --- built-in: square footprint, side = brush_size*2 + 1 ---
+        lda brush_size
+        asl
+        clc
+        adc #1
+        sta sm_side
+        sec
+        lda dab_x
+        sbc brush_size
+        sta sm_x0
+        lda dab_x+1
+        sbc #0
+        sta sm_x0+1
+        sec
+        lda dab_y
+        sbc brush_size
+        sta sm_y0
+        lda #0
+        sta sm_j
+_smq_row:
+        lda #0
+        sta sm_i
+_smq_col:
+        clc
+        lda sm_x0
+        adc sm_i
+        sta sm_cx
+        lda sm_x0+1
+        adc #0
+        sta sm_cx+1
+        clc
+        lda sm_y0
+        adc sm_j
+        sta sm_cy
+        jsr sm_copy_pixel
+        inc sm_i
+        lda sm_i
+        cmp sm_side
+        bne _smq_col
+        inc sm_j
+        lda sm_j
+        cmp sm_side
+        bne _smq_row
+        rts
+
+        ; --- custom brush: smear through the non-transparent mask pixels ---
+_sm_custom:
+        lda custom_brush_valid
+        bne +
+        rts
++       jsr cb_set_ptr
+        sec
+        lda dab_x
+        sbc custom_brush_hx
+        sta cb_base_x
+        lda dab_x+1
+        sbc custom_brush_hx+1
+        sta cb_base_x+1
+        sec
+        lda dab_y
+        sbc custom_brush_hy
+        sta cb_base_y
+        lda custom_brush_h
+        sta cb_rows
+        lda #0
+        sta cb_row
+_smc_row:
+        lda cb_base_x
+        sta cb_px
+        lda cb_base_x+1
+        sta cb_px+1
+        lda cb_base_y
+        clc
+        adc cb_row
+        sta cb_py
+        lda custom_brush_w
+        sta cb_cols
+        lda custom_brush_w+1
+        sta cb_cols+1
+_smc_col:
+        ldz #0
+        lda [CB_PTR],z
+        sta cb_colval
+        jsr cb_ptr_inc
+        lda cb_colval
+        cmp custom_brush_trans
+        beq _smc_skip           ; outside the brush mask
+        lda cb_px
+        sta sm_cx
+        lda cb_px+1
+        sta sm_cx+1
+        lda cb_py
+        sta sm_cy
+        jsr sm_copy_pixel
+_smc_skip:
+        inc cb_px
+        bne +
+        inc cb_px+1
++       lda cb_cols
+        bne +
+        dec cb_cols+1
++       dec cb_cols
+        lda cb_cols
+        ora cb_cols+1
+        bne _smc_col
+        inc cb_row
+        lda cb_row
+        cmp cb_rows
+        bne _smc_row
+        rts
+
+; sm_copy_pixel - canvas[sm_cx,sm_cy] = canvas[sm_cx - sm_dx, sm_cy - sm_dy].
+; Skips the copy when the source falls outside the canvas (edges do not smear).
+sm_copy_pixel:
+        ; source x = sm_cx - sign-extended sm_dx
+        ldx #0
+        lda sm_dx
+        bpl +
+        ldx #$FF
++       stx sm_tmp
+        sec
+        lda sm_cx
+        sbc sm_dx
+        sta plot_x
+        lda sm_cx+1
+        sbc sm_tmp
+        sta plot_x+1
+        bmi _smcp_skip          ; source left of the canvas
+        cmp #>(CANVAS_X1+1)
+        bcc _smcp_y
+        bne _smcp_skip
+        lda plot_x
+        cmp #<(CANVAS_X1+1)
+        bcs _smcp_skip
+_smcp_y:
+        ; source y = sm_cy - sign-extended sm_dy (8-bit)
+        ldx #0
+        lda sm_dy
+        bpl +
+        ldx #$FF
++       stx sm_tmp
+        sec
+        lda sm_cy
+        sbc sm_dy
+        tay                     ; candidate source y
+        lda sm_tmp
+        beq _smcp_ypos
+        ; negative dy: y grew; reject wrap past the bottom
+        cpy #200
+        bcs _smcp_skip
+        bra _smcp_read
+_smcp_ypos:
+        ; positive dy: y shrank; reject borrow above the top
+        bcc _smcp_skip
+        cpy #200
+        bcs _smcp_skip
+_smcp_read:
+        sty plot_y
+        jsr get_pixel
+        sta sm_col
+        ; write at the footprint pixel itself
+        lda sm_cx
+        sta plot_x
+        lda sm_cx+1
+        sta plot_x+1
+        lda sm_cy
+        sta plot_y
+        lda sm_col
+        sta plot_col
+        jsr canvas_plot
+_smcp_skip:
+        rts
+
+;---------------------------------------------------------------------------------------
+; Smear state
+;---------------------------------------------------------------------------------------
+sm_px:          .word 0         ; previous dab position
+sm_py:          .byte 0
+sm_dx:          .byte 0         ; stroke step (signed, |v| <= 2 or reset to 0)
+sm_dy:          .byte 0
+sm_tmp:         .byte 0
+sm_x0:          .word 0         ; square footprint origin
+sm_y0:          .byte 0
+sm_side:        .byte 0
+sm_i:           .byte 0
+sm_j:           .byte 0
+sm_cx:          .word 0         ; current footprint pixel
+sm_cy:          .byte 0
+sm_col:         .byte 0

@@ -34,6 +34,8 @@ CMD_FLIP        = 6
 CMD_NOTIMPL     = 7
 CMD_MODE_MATTE  = 8
 CMD_MODE_COLOR  = 9
+CMD_MODE_REPLC  = 10
+CMD_MODE_SMEAR  = 11
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -63,6 +65,8 @@ s_prefs_t:      .text "Prefs", 0
 ; (s_color_mode is also referenced by the overlay's Mode item table via main.lbl.)
 s_color_mode:   .text "Color", 0
 s_matte:        .text "Matte", 0
+s_replc:        .text "Replc", 0
+s_smear:        .text "Smear", 0
 s_file_saved:   .text "Saved", 0
 s_file_loaded:  .text "Loaded", 0
 s_file_deleted: .text "Deleted", 0
@@ -222,7 +226,19 @@ menu_shortcut_update:
         beq _msu_matte
         cmp #$F2                ; F2 = Mode>Color
         beq _msu_color
+        cmp #$F3                ; F3 = Mode>Replc
+        beq _msu_replc
+        cmp #$F4                ; F4 = Mode>Smear
+        beq _msu_smear
         rts
+_msu_replc:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_replc
+_msu_smear:
+        lda #0
+        sta KEY_ASCII
+        jmp menu_set_mode_smear
 _msu_matte:
         lda #0
         sta KEY_ASCII
@@ -339,8 +355,16 @@ _md_chk_matte:
         jmp menu_set_mode_matte
 _md_chk_color:
         cmp #CMD_MODE_COLOR
-        bne _md_done
+        bne _md_chk_replc
         jmp menu_set_mode_color
+_md_chk_replc:
+        cmp #CMD_MODE_REPLC
+        bne _md_chk_smear
+        jmp menu_set_mode_replc
+_md_chk_smear:
+        cmp #CMD_MODE_SMEAR
+        bne _md_done
+        jmp menu_set_mode_smear
 _md_done:
         rts
 
@@ -360,6 +384,18 @@ menu_set_mode_color:
         sta brush_paint_mode
         lda #<s_color_mode
         ldx #>s_color_mode
+        jmp menu_update_title_status
+menu_set_mode_replc:
+        lda #BPM_REPLC
+        sta brush_paint_mode
+        lda #<s_replc
+        ldx #>s_replc
+        jmp menu_update_title_status
+menu_set_mode_smear:
+        lda #BPM_SMEAR
+        sta brush_paint_mode
+        lda #<s_smear
+        ldx #>s_smear
         jmp menu_update_title_status
 
 menu_quit_request:

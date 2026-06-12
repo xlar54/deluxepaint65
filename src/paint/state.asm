@@ -29,6 +29,12 @@ BRUSH_SQUARE    = 1
 BRUSH_SPARSE    = 2
 BRUSH_CUSTOM    = 3
 
+; Painting modes (Mode menu / F-keys; manual Reference p.227-229)
+BPM_MATTE       = 0     ; F1: custom brush paints with its own colours
+BPM_COLOR       = 1     ; F2: brush shape filled with the current foreground
+BPM_REPLC       = 2     ; F3: brush in original form, NO transparency
+BPM_SMEAR       = 3     ; F4: drags the colours under the brush along the stroke
+
 FILL_TYPE_SOLID      = 0        ; implemented fill type: flat fg/bg colour
 FILL_TYPE_BRUSH      = 1        ; UI state first; drawing support comes later
 FILL_TYPE_PERSPECT   = 2
@@ -145,8 +151,7 @@ cur_tool:       .byte 0         ; current drawing tool (TOOL_*)
 brush_index:    .byte 0         ; built-in brush strip selection, 0..9
 brush_shape:    .byte 0         ; BRUSH_* shape class
 brush_size:     .byte 0         ; radius/half-size, or sparse pattern id
-brush_paint_mode: .byte 1       ; custom-brush painting mode: 0=Matte (brush colours),
-                                ; 1=Color (shape in cur_fg); pickup auto-sets Matte
+brush_paint_mode: .byte 1       ; painting mode (BPM_*); pickup auto-sets Matte
 custom_brush_valid: .byte 0     ; 1 = Attic custom brush descriptor/data are valid
 custom_brush_w: .word 0         ; captured brush width in pixels
 custom_brush_h: .byte 0         ; captured brush height in pixels
