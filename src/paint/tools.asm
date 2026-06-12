@@ -670,17 +670,17 @@ _ascc_x0ok:
         adc #0
         sta bx1+1
         lda bx1+1
-        cmp #>CANVAS_X1
+        cmp canvas_right+1
         bcc _ascc_y0
         bne _ascc_x1clamp
         lda bx1
-        cmp #<CANVAS_X1
+        cmp canvas_right
         bcc _ascc_y0
         beq _ascc_y0
 _ascc_x1clamp:
-        lda #<CANVAS_X1
+        lda canvas_right
         sta bx1
-        lda #>CANVAS_X1
+        lda canvas_right+1
         sta bx1+1
 
 _ascc_y0:
@@ -688,12 +688,12 @@ _ascc_y0:
         lda cur_cy
         sbc air_radius
         bcs _ascc_y0cmp
-        lda #CANVAS_Y0
+        lda canvas_top
         bra _ascc_y0store
 _ascc_y0cmp:
-        cmp #CANVAS_Y0
+        cmp canvas_top
         bcs _ascc_y0store
-        lda #CANVAS_Y0
+        lda canvas_top
 _ascc_y0store:
         sta by0
 
@@ -1650,395 +1650,42 @@ _cfy_done:
 ;--- text: click places a char cursor, then type via the keyboard ($D610) ---
 ; Chars are rendered as bitmap pixels on the 8px character grid.
 ; Enter -> next line at the start column, DEL -> back a cell, Esc -> finish.
-th_text:
-        ; left/right click in the canvas (re)places the text cursor
-        lda mouse_left_click
-        beq _tht_chkr
-        lda cur_fg
-        sta draw_color
-        bra _tht_place
-_tht_chkr:
-        lda mouse_right_click
-        beq _tht_type
-        lda cur_bg
-        sta draw_color
-_tht_place:
-        jsr tool_in_canvas
-        bcc _tht_type
-        jsr tx_curs_hide        ; wipe the cursor at its OLD cell before moving it
-        jsr tool_clamp_cursor
-        ; tx_col = snapped/clamped x / 8, tx_row = snapped/clamped y / 8
-        lda cur_cx+1
-        sta tx_tmp
-        lda cur_cx
-        lsr tx_tmp
-        ror
-        lsr tx_tmp
-        ror
-        lsr tx_tmp
-        ror
-        cmp #(CANVAS_X1/8)+1
-        bcc _tht_colok
-        lda #(CANVAS_X1/8)
-_tht_colok:
-        sta tx_col
-        sta tx_start_col
-        lda cur_cy
-        lsr
-        lsr
-        lsr
-        sta tx_row
-        lda #1
-        sta tx_active
-        lda #0
-        sta tx_curs_phase       ; show the cursor at the new cell right away
-
-_tht_type:
-        lda tx_active
-        beq _tht_done
-        lda KEY_ASCII
-        beq _tht_done
-        sta tx_key
-        lda #0
-        sta KEY_ASCII           ; acknowledge (advance keyboard queue)
-        jsr tx_curs_hide        ; key may draw/move - take the cursor off screen first
-        lda #0
-        sta tx_curs_phase       ; restart blink ON so the cursor reappears promptly
-        lda tx_key
-        cmp #$0D                ; RETURN
-        beq _tht_enter
-        cmp #$14                ; DEL
-        beq _tht_back
-        cmp #$1B                ; ESC -> finish
-        beq _tht_esc
-        cmp #$20
-        bcc _tht_done           ; control chars: ignore
-        cmp #$7B
-        bcs _tht_done           ; >= '{' : ignore
-        ; printable - case preserved (shift -> uppercase via $D610), drawn as pixels
-        sta tx_key
-        jsr undo_capture
-        jsr tool_text_drawchar
-        inc tx_col
-        lda tx_col
-        cmp #(CANVAS_X1/8)+1
-        bcc _tht_done
-        ; hit the toolbar edge -> wrap to next line at start column
-        lda tx_start_col
-        sta tx_col
-        inc tx_row
-        bra _tht_clamprow
-_tht_enter:
-        lda tx_start_col
-        sta tx_col
-        inc tx_row
-_tht_clamprow:
-        lda tx_row
-        cmp #25
-        bcc _tht_done
-        lda #24
-        sta tx_row
-        bra _tht_done
-_tht_back:
-        lda tx_col
-        beq _tht_done
-        dec tx_col
-        bra _tht_done
-_tht_esc:
-        lda #0
-        sta tx_active
-_tht_done:
-        lda tx_active           ; blink the insertion cursor while text entry is live
-        beq +
-        jmp tx_curs_tick
-+       rts
-
 ;---------------------------------------------------------------------------------------
-; tool_text_drawchar - render tx_key as PIXELS at char cell (tx_col,tx_row) in draw_color.
-; Reads the 8x8 1bpp glyph from the MEGA65 char ROM mixed-case set ($FF7E800), so both
-; lowercase (a-z) and uppercase (A-Z, shifted) print. Only lit pixels are plotted, so
-; text overlays the existing image and becomes part of the bitmap.
+; Text tool - EVICTED to the ovr-text overlay (transient $A000 calls; the tool was
+; the designated resident reserve). Only the per-frame gate lives here: the overlay
+; is DMA'd in when a click or key needs handling, or when the blink cursor is due
+; to toggle (~2x/sec). ALL tx_* state stays resident; the overlay holds only code.
 ;---------------------------------------------------------------------------------------
-tool_text_drawchar:
-        jsr tool_clip_canvas
-        ; charset offset: a-z ($61-$7A) -> 1..26; everything else as-is (A-Z=65..90, etc.)
-        lda tx_key
-        cmp #$61
-        bcc _tdc_off
-        cmp #$7B
-        bcs _tdc_off
-        sec
-        sbc #$60
-_tdc_off:
-        jsr tool_glyph_load             ; A = offset -> glyph_buf[0..7]
-        ; base pixel x = tx_col*8 (16-bit) -> gl_tmp ; base y = tx_row*8 -> gl_basey
-        lda tx_col
-        sta gl_tmp
-        lda #0
-        sta gl_tmp+1
-        asl gl_tmp
-        rol gl_tmp+1
-        asl gl_tmp
-        rol gl_tmp+1
-        asl gl_tmp
-        rol gl_tmp+1
-        lda tx_row
-        asl
-        asl
-        asl
-        sta gl_basey
-        lda #0
-        sta gl_row
-_tdc_row:
-        ldx gl_row
-        lda glyph_buf,x
-        sta gl_bits
-        lda #0
-        sta gl_col
-_tdc_col:
-        asl gl_bits                     ; bit7 (leftmost) -> carry
-        bcc _tdc_skip
-        lda gl_tmp                      ; plot_x = base x + col
-        clc
-        adc gl_col
-        sta plot_x
-        lda gl_tmp+1
-        adc #0
-        sta plot_x+1
-        lda gl_basey                    ; plot_y = base y + row
-        clc
-        adc gl_row
-        sta plot_y
-        lda draw_color
-        sta plot_col
-        jsr plot_pixel
-_tdc_skip:
-        inc gl_col
-        lda gl_col
-        cmp #8
-        bne _tdc_col
-        inc gl_row
-        lda gl_row
-        cmp #8
-        bne _tdc_row
-        jmp tool_clip_off
-
-
-;---------------------------------------------------------------------------------------
-; tool_glyph_load - A = charset offset; DMA the 8-byte glyph from char ROM to glyph_buf.
-; Char ROM mixed-case set is at $FF7E800 (= MB $FF, bank $07, addr $E800).
-;---------------------------------------------------------------------------------------
-tool_glyph_load:
-        sta gl_tmp                      ; offset * 8
-        lda #0
-        sta gl_tmp+1
-        asl gl_tmp
-        rol gl_tmp+1
-        asl gl_tmp
-        rol gl_tmp+1
-        asl gl_tmp
-        rol gl_tmp+1
-        clc
-        lda gl_tmp
-        adc #<$E800
-        sta gl_src
-        lda gl_tmp+1
-        adc #>$E800
-        sta gl_src+1
-        lda #$00
-        sta $D707
-        .byte $80, $FF                  ; source megabyte = $FF
-        .byte $81, $00                  ; dest megabyte = 0
-        .byte $00                       ; end of options
-        .byte $00                       ; command = COPY
-        .word 8                         ; count
-gl_src:
-        .word 0                         ; source address (self-modified)
-        .byte $07                       ; source bank ($FF7xxxx)
-        .word glyph_buf                 ; dest address (bank 0)
-        .byte $00                       ; dest bank
-        .byte $00                       ; command high
-        .word $0000                     ; modulo
-        rts
-
-;=======================================================================================
-; Text insertion cursor - blinking 8x2 underscore at the bottom of cell
-; (tx_col,tx_row), drawn in draw_color. Normal mode saves/restores the pixels
-; beneath it; magnify mode reuses the rubber-band machinery (mag_preview draws the
-; views only, mag_erase restores them from the source) so the cursor can never be
-; baked into the picture. tool_clear_edit_state erases it before any state reset,
-; which also runs before the magnify-entry page snapshot.
-;=======================================================================================
 TX_CURS_PERIOD = 32             ; blink cycle in frames (~0.64s PAL)
 
-tx_curs_tick:
-        inc tx_curs_phase
-        lda tx_curs_phase
+th_text:
+        lda mouse_left_click    ; placing/moving the cursor needs the overlay
+        bne _tht_go
+        lda mouse_right_click
+        bne _tht_go
+        lda tx_active
+        beq _tht_idle
+        lda KEY_ASCII           ; typing needs the overlay
+        bne _tht_go
+        inc tx_curs_phase       ; blink bookkeeping stays resident: cross the
+        lda tx_curs_phase       ; DMA only when the cursor must actually toggle
         and #(TX_CURS_PERIOD-1)
         cmp #(TX_CURS_PERIOD/2)
-        bcs _tct_offhalf
-        lda tx_curs_vis         ; ON half-cycle: draw once
-        bne _tct_done
-        jmp tx_curs_draw
-_tct_offhalf:
-        lda tx_curs_vis         ; OFF half-cycle: erase once
-        beq _tct_done
-        jmp tx_curs_erase
-_tct_done:
+        lda #0
+        rol                     ; A = 1 in the OFF half-cycle
+        eor #1                  ; A = desired cursor visibility
+        cmp tx_curs_vis
+        bne _tht_go
+_tht_idle:
         rts
+_tht_go:
+        jmp ovr_text_handler
 
-tx_curs_hide:                   ; erase immediately if visible (before move/type)
-        lda tx_curs_vis
-        beq +
-        jmp tx_curs_erase
-+       rts
-
-tx_curs_draw:
-        ; pixel origin from the CURRENT cell - stored so the erase hits the same spot
-        lda tx_col
-        sta tx_curs_x
-        lda #0
-        sta tx_curs_x+1
-        asl tx_curs_x
-        rol tx_curs_x+1
-        asl tx_curs_x
-        rol tx_curs_x+1
-        asl tx_curs_x
-        rol tx_curs_x+1
-        lda tx_row
-        asl
-        asl
-        asl
-        clc
-        adc #6                  ; underscore rows 6..7 of the cell
-        sta tx_curs_y
-        lda mag_on
-        bne _tcd_mag
-        jsr tx_curs_save_under
-        jsr tx_curs_bar
-        bra _tcd_vis
-_tcd_mag:
-        lda #1
-        sta mag_preview         ; both views only - never into the source page
-        jsr tx_curs_bar
-        lda #0
-        sta mag_preview
-_tcd_vis:
-        lda #1
-        sta tx_curs_vis
-        rts
-
-tx_curs_erase:
-        lda mag_on
-        bne _tce_mag
-        jsr tx_curs_restore_under
-        bra _tce_novis
-_tce_mag:
-        lda #1
-        sta mag_erase           ; restore both views from the committed source
-        jsr tx_curs_bar
-        lda #0
-        sta mag_erase
-_tce_novis:
-        lda #0
-        sta tx_curs_vis
-        rts
-
-; tx_curs_bar - plot the 8x2 underscore at (tx_curs_x, tx_curs_y) in draw_color
-tx_curs_bar:
-        lda #0
-        sta tx_ci
-_tcb_row:
-        lda #0
-        sta tx_cj
-_tcb_col:
-        clc
-        lda tx_curs_x
-        adc tx_cj
-        sta plot_x
-        lda tx_curs_x+1
-        adc #0
-        sta plot_x+1
-        clc
-        lda tx_curs_y
-        adc tx_ci
-        sta plot_y
-        lda draw_color
-        sta plot_col
-        jsr plot_pixel
-        inc tx_cj
-        lda tx_cj
-        cmp #8
-        bne _tcb_col
-        inc tx_ci
-        lda tx_ci
-        cmp #2
-        bne _tcb_row
-        rts
-
-; tx_curs_save_under / tx_curs_restore_under - the 16 pixels beneath the cursor
-; (normal mode only; magnify erases from the source instead)
-tx_curs_save_under:
-        lda #0
-        sta tx_ci
-        sta tx_ck
-_tcsu_row:
-        lda #0
-        sta tx_cj
-_tcsu_col:
-        jsr tx_curs_pixpos
-        jsr get_pixel
-        ldx tx_ck
-        sta tx_curs_buf,x
-        inc tx_ck
-        inc tx_cj
-        lda tx_cj
-        cmp #8
-        bne _tcsu_col
-        inc tx_ci
-        lda tx_ci
-        cmp #2
-        bne _tcsu_row
-        rts
-
-tx_curs_restore_under:
-        lda #0
-        sta tx_ci
-        sta tx_ck
-_tcru_row:
-        lda #0
-        sta tx_cj
-_tcru_col:
-        jsr tx_curs_pixpos
-        ldx tx_ck
-        lda tx_curs_buf,x
-        sta plot_col
-        jsr plot_pixel
-        inc tx_ck
-        inc tx_cj
-        lda tx_cj
-        cmp #8
-        bne _tcru_col
-        inc tx_ci
-        lda tx_ci
-        cmp #2
-        bne _tcru_row
-        rts
-
-; tx_curs_pixpos - plot_x/plot_y = cursor origin + (tx_cj, tx_ci)
-tx_curs_pixpos:
-        clc
-        lda tx_curs_x
-        adc tx_cj
-        sta plot_x
-        lda tx_curs_x+1
-        adc #0
-        sta plot_x+1
-        clc
-        lda tx_curs_y
-        adc tx_ci
-        sta plot_y
-        rts
+tx_curs_hide:                   ; erase immediately if visible (before move/type/
+        lda tx_curs_vis         ; snapshot); cheap no-op when no cursor is on
+        bne +                   ; screen, so tool_clear_edit_state callers - which
+        rts                     ; include code running in the $A000 window - never
++       jmp ovr_text_hide       ; trigger the DMA unless text entry was live
 
 ;=======================================================================================
 ; MAGNIFY (fat bits) - modal zoomed pixel editor.
@@ -2111,17 +1758,18 @@ magnify_peek:                   ; get_pixel hook; only reached while mag_on=1
 ;---------------------------------------------------------------------------------------
 tool_in_canvas:
         lda mouse_y
-        cmp #TITLEBAR_H
+        cmp canvas_top          ; dynamic: 0 while the menu bar is hidden
         bcc _tic_no
         cmp #(CANVAS_Y1+1)
         bcs _tic_no
-        lda mouse_x+1
-        cmp #>TOOLBOX_X
-        bcc _tic_yes            ; x_hi < 1 -> x < 256 -> canvas
-        bne _tic_no             ; x_hi > 1 -> not canvas
+        lda mouse_x+1           ; x <= canvas_right (dynamic: 319 while the
+        cmp canvas_right+1      ; toolbox is hidden)
+        bcc _tic_yes
+        bne _tic_no
         lda mouse_x
-        cmp #<TOOLBOX_X
-        bcc _tic_yes            ; x < TOOLBOX_X -> canvas
+        cmp canvas_right
+        bcc _tic_yes
+        beq _tic_yes
 _tic_no:
         clc
         rts
@@ -2648,11 +2296,11 @@ tool_brushsel_crosshair_cells:
         lda #0
         sta bx0
         sta bx0+1
-        lda #<CANVAS_X1
-        sta bx1
-        lda #>CANVAS_X1
+        lda canvas_right        ; dynamic: the guide reaches the revealed strips
+        sta bx1                 ; in full-screen mode, so its erase bbox must too
+        lda canvas_right+1
         sta bx1+1
-        lda #CANVAS_Y0
+        lda canvas_top
         sta by0
         lda #CANVAS_Y1
         sta by1
@@ -2667,9 +2315,9 @@ tool_brushsel_draw_crosshair:
         sta line_x0+1
         lda cur_cy
         sta line_y0
-        lda #<CANVAS_X1
+        lda canvas_right        ; dynamic guide extents (full screen when hidden)
         sta line_x1
-        lda #>CANVAS_X1
+        lda canvas_right+1
         sta line_x1+1
         lda cur_cy
         sta line_y1
@@ -2681,7 +2329,7 @@ tool_brushsel_draw_crosshair:
         lda cur_cx+1
         sta line_x0+1
         sta line_x1+1
-        lda #CANVAS_Y0
+        lda canvas_top
         sta line_y0
         lda #CANVAS_Y1
         sta line_y1
@@ -3166,31 +2814,31 @@ _tbfc_x0_ok:
         sbc #0
         sta bx1+1
         lda bx1+1
-        cmp #>CANVAS_X1
+        cmp canvas_right+1
         bcc _tbfc_y0
         bne _tbfc_x1_clamp
         lda bx1
-        cmp #<CANVAS_X1
+        cmp canvas_right
         bcc _tbfc_y0
         beq _tbfc_y0
 _tbfc_x1_clamp:
-        lda #<CANVAS_X1
+        lda canvas_right
         sta bx1
-        lda #>CANVAS_X1
+        lda canvas_right+1
         sta bx1+1
 
 _tbfc_y0:
-        ; y0 = max(CANVAS_Y0, cur_cy - custom_brush_hy)
+        ; y0 = max(canvas_top, cur_cy - custom_brush_hy)
         sec
         lda cur_cy
         sbc custom_brush_hy
         bcs _tbfc_y0_cmp
-        lda #CANVAS_Y0
+        lda canvas_top
         bra _tbfc_y0_store
 _tbfc_y0_cmp:
-        cmp #CANVAS_Y0
+        cmp canvas_top
         bcs _tbfc_y0_store
-        lda #CANVAS_Y0
+        lda canvas_top
 _tbfc_y0_store:
         sta by0
 
@@ -3278,17 +2926,17 @@ _tbb_dims:
 ;---------------------------------------------------------------------------------------
 tool_clamp_cursor:
         lda mouse_x+1
-        cmp #>CANVAS_X1
+        cmp canvas_right+1
         bcc _tcc_xok            ; x_hi < hi -> ok
         bne _tcc_xclamp         ; x_hi > hi -> clamp
         lda mouse_x
-        cmp #<CANVAS_X1
+        cmp canvas_right
         bcc _tcc_xok
         beq _tcc_xok
 _tcc_xclamp:
-        lda #<CANVAS_X1
+        lda canvas_right
         sta cur_cx
-        lda #>CANVAS_X1
+        lda canvas_right+1
         sta cur_cx+1
         bra _tcc_y
 _tcc_xok:
@@ -3298,9 +2946,9 @@ _tcc_xok:
         sta cur_cx+1
 _tcc_y:
         lda mouse_y
-        cmp #CANVAS_Y0
+        cmp canvas_top
         bcs _tcc_ymax
-        lda #CANVAS_Y0
+        lda canvas_top
         bra _tcc_yok
 _tcc_ymax:
         cmp #(CANVAS_Y1+1)
@@ -3369,12 +3017,6 @@ grid_load_spacing:
         lda grid_mask_table,x
         sta grid_x_mask
         sta grid_y_mask
-        lda grid_x_max_lo,x
-        sta grid_x_max
-        lda grid_x_max_hi,x
-        sta grid_x_max+1
-        lda grid_y_max_table,x
-        sta grid_y_max
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -3393,35 +3035,39 @@ tool_grid_snap_cur:
         lda cur_cx
         and grid_x_mask
         sta cur_cx
-        lda cur_cx+1
-        cmp grid_x_max+1
-        bcc _tgs_y
+        lda cur_cx+1            ; clamp: last grid point inside the dynamic
+        cmp canvas_right+1      ; canvas (rounding can push one spacing past
+        bcc _tgs_y              ; the right edge - pull it back one step)
         bne _tgs_xmax
         lda cur_cx
-        cmp grid_x_max
+        cmp canvas_right
         bcc _tgs_y
         beq _tgs_y
 _tgs_xmax:
-        lda grid_x_max
+        sec
+        lda cur_cx
+        sbc grid_x_spacing
         sta cur_cx
-        lda grid_x_max+1
+        lda cur_cx+1
+        sbc #0
         sta cur_cx+1
 
 _tgs_y:
-        ; Y = round((y - CANVAS_Y0) / spacing) * spacing + CANVAS_Y0.
+        ; Y = round((y - canvas_top) / spacing) * spacing + canvas_top, so the
+        ; grid reaches the revealed strip when the bar is hidden.
         sec
         lda cur_cy
-        sbc #CANVAS_Y0
+        sbc canvas_top
         clc
         adc grid_y_half
         and grid_y_mask
         clc
-        adc #CANVAS_Y0
+        adc canvas_top
         sta cur_cy
-        cmp grid_y_max
+        cmp #SCREEN_H
         bcc _tgs_done
-        beq _tgs_done
-        lda grid_y_max
+        sec
+        sbc grid_y_spacing
         sta cur_cy
 _tgs_done:
         rts
@@ -3429,9 +3075,6 @@ _tgs_done:
 grid_spacing_table: .byte 4, 8, 16, 32
 grid_half_table:    .byte 2, 4, 8, 16
 grid_mask_table:    .byte $FC, $F8, $F0, $E0
-grid_x_max_lo:      .byte <292, <288, <288, <288
-grid_x_max_hi:      .byte >292, >288, >288, >288
-grid_y_max_table:   .byte 198, 194, 186, 170
 
 ;---------------------------------------------------------------------------------------
 ; tool_calc_cur_cells - current shape's dirty rect in char cells (bbox / 8)
@@ -3483,48 +3126,102 @@ tool_bbox_apply_symmetry:
         bne _tbas_go
         rts
 _tbas_go:
-        lda bx0
-        sta pb_sym_x
-        lda bx0+1
-        sta pb_sym_x+1
+        lda sym_mode            ; cyclic and higher orders also touch the regions
+        bne _tbas_full          ; above/below and the rotated quadrants - take
+        lda sym_order           ; the whole canvas as the dirty rect
+        cmp #1
+        beq _tbas_mirror1
+_tbas_full:
+        lda #0
+        sta bx0
+        sta bx0+1
+        lda canvas_right
+        sta bx1
+        lda canvas_right+1
+        sta bx1+1
+        lda canvas_top
+        sta by0
+        lda #CANVAS_Y1
+        sta by1
+        rts
 
-        ; mirrored low edge = CANVAS_X1 - current high edge
+_tbas_mirror1:
+        ; single vertical mirror about sym_cx: union with [2cx-bx1 .. 2cx-bx0]
+        lda sym_cx
+        asl
+        sta tbas_ax
+        lda sym_cx+1
+        rol
+        sta tbas_ax+1
+        ; mirrored high edge mh = 2cx - bx0 (signed) -> cbb_v
         sec
-        lda #<CANVAS_X1
-        sbc bx1
+        lda tbas_ax
+        sbc bx0
         sta cbb_v
-        lda #>CANVAS_X1
-        sbc bx1+1
+        lda tbas_ax+1
+        sbc bx0+1
         sta cbb_v+1
+        bmi _tbas_done          ; whole mirror lies left of the page
+        ; mirrored low edge ml = 2cx - bx1 (signed, clamped >= 0) -> pb_sym_x
+        sec
+        lda tbas_ax
+        sbc bx1
+        sta pb_sym_x
+        lda tbas_ax+1
+        sbc bx1+1
+        sta pb_sym_x+1
+        bpl _tbas_ml_ok
+        lda #0
+        sta pb_sym_x
+        sta pb_sym_x+1
+_tbas_ml_ok:
+        lda pb_sym_x+1          ; whole mirror right of the canvas -> nothing
+        cmp canvas_right+1
+        bcc _tbas_clamp_mh
+        bne _tbas_done
+        lda pb_sym_x
+        cmp canvas_right
+        bcc _tbas_clamp_mh
+        beq _tbas_clamp_mh
+        bra _tbas_done
+_tbas_clamp_mh:
         lda cbb_v+1
+        cmp canvas_right+1
+        bcc _tbas_union_lo
+        bne _tbas_mh_clamp
+        lda cbb_v
+        cmp canvas_right
+        bcc _tbas_union_lo
+        beq _tbas_union_lo
+_tbas_mh_clamp:
+        lda canvas_right
+        sta cbb_v
+        lda canvas_right+1
+        sta cbb_v+1
+_tbas_union_lo:
+        ; bx0 = min(bx0, ml)
+        lda pb_sym_x+1
         cmp bx0+1
         bcc _tbas_setlo
-        bne _tbas_high
-        lda cbb_v
+        bne _tbas_union_hi
+        lda pb_sym_x
         cmp bx0
-        bcs _tbas_high
+        bcs _tbas_union_hi
 _tbas_setlo:
-        lda cbb_v
+        lda pb_sym_x
         sta bx0
-        lda cbb_v+1
+        lda pb_sym_x+1
         sta bx0+1
-
-_tbas_high:
-        ; mirrored high edge = CANVAS_X1 - original low edge
-        sec
-        lda #<CANVAS_X1
-        sbc pb_sym_x
-        sta cbb_v
-        lda #>CANVAS_X1
-        sbc pb_sym_x+1
-        sta cbb_v+1
-        lda bx1+1
-        cmp cbb_v+1
-        bcc _tbas_sethi
-        bne _tbas_done
-        lda bx1
-        cmp cbb_v
-        bcs _tbas_done
+_tbas_union_hi:
+        ; bx1 = max(bx1, mh)
+        lda cbb_v+1
+        cmp bx1+1
+        bcc _tbas_done
+        bne _tbas_sethi
+        lda cbb_v
+        cmp bx1
+        bcc _tbas_done
+        beq _tbas_done
 _tbas_sethi:
         lda cbb_v
         sta bx1
@@ -3532,6 +3229,7 @@ _tbas_sethi:
         sta bx1+1
 _tbas_done:
         rts
+tbas_ax: .word 0                ; 2 * sym_cx scratch
 
 tool_save_cur_cells:
         lda cur_cc0
@@ -3705,19 +3403,21 @@ tool_bbox_margin:
         sta bx0
         sta bx0+1
 _pb_m_by0:
-        ; by0 = max(CANVAS_Y0, by0-pb_margin)
+        ; by0 = max(canvas_top, by0-pb_margin) - DYNAMIC: shapes reach the
+        ; revealed page edges while panels are hidden; clamping to the old
+        ; constants left preview residue there ("double draw at the edges")
         sec
         lda by0
         sbc pb_margin
         bcs +
         lda #0
 +       sta by0
-        cmp #CANVAS_Y0
+        cmp canvas_top
         bcs _pb_m_bx1
-        lda #CANVAS_Y0
+        lda canvas_top
         sta by0
 _pb_m_bx1:
-        ; bx1 = min(CANVAS_X1, bx1+pb_margin) (16-bit)
+        ; bx1 = min(canvas_right, bx1+pb_margin) (16-bit)
         clc
         lda bx1
         adc pb_margin
@@ -3725,17 +3425,17 @@ _pb_m_bx1:
         lda bx1+1
         adc #0
         sta bx1+1
-        cmp #>CANVAS_X1
+        cmp canvas_right+1
         bcc _pb_m_by1
         bne _pb_clampx1
         lda bx1
-        cmp #<CANVAS_X1
+        cmp canvas_right
         bcc _pb_m_by1
         beq _pb_m_by1
 _pb_clampx1:
-        lda #<CANVAS_X1
+        lda canvas_right
         sta bx1
-        lda #>CANVAS_X1
+        lda canvas_right+1
         sta bx1+1
 _pb_m_by1:
         ; by1 = min(CANVAS_Y1, by1+pb_margin)
@@ -4599,11 +4299,11 @@ tool_ellipse_clear_angle:
 ; tool_clip_canvas / tool_clip_off - bound plot_pixel to the canvas (16-bit right edge)
 ;---------------------------------------------------------------------------------------
 tool_clip_canvas:
-        lda #<CANVAS_X1
+        lda canvas_right
         sta clip_x1
-        lda #>CANVAS_X1
+        lda canvas_right+1
         sta clip_x1+1
-        lda #CANVAS_Y0
+        lda canvas_top
         sta clip_y0
         lda #CANVAS_Y1
         sta clip_y1
@@ -4630,6 +4330,27 @@ _tce_clear:
         jsr tool_ellipse_clear_angle
 _tce_clear_state:
         jmp tool_clear_edit_state
+
+; tool_cancel_edit_keep_float - tool_cancel_edit, but a floating picked-up brush
+; SURVIVES (DPaint never drops the brush from the pointer on a panel toggle).
+; The hover preview is still erased by the cancel (tool_restore_prev), so the
+; caller may snapshot or DMA the page immediately after; the float simply
+; redraws on the next frame.
+tool_cancel_edit_keep_float:
+        lda bsr_float_active
+        beq tool_cancel_edit
+        lda bsr_float_cut
+        pha
+        lda bsr_float_paint
+        pha
+        jsr tool_cancel_edit
+        pla
+        sta bsr_float_paint
+        pla
+        sta bsr_float_cut
+        lda #1
+        sta bsr_float_active
+        rts
 
 tool_clear_edit_state:
         jsr tx_curs_hide        ; never leave (or snapshot) a text cursor on screen
@@ -4781,16 +4502,7 @@ tx_curs_vis:      .byte 0       ; 1 = the blink cursor is currently on screen
 tx_curs_phase:    .byte 0       ; frame counter driving the blink
 tx_curs_x:        .word 0       ; pixel origin the cursor was DRAWN at (for the erase)
 tx_curs_y:        .byte 0
-tx_ci:            .byte 0       ; cursor blit loop counters
-tx_cj:            .byte 0
-tx_ck:            .byte 0
 tx_curs_buf:      .fill 16, 0   ; pixels beneath the cursor (normal-mode restore)
-glyph_buf:        .byte 0,0,0,0,0,0,0,0   ; 8x8 glyph (1bpp) read from char ROM
-gl_tmp:           .word 0
-gl_basey:         .byte 0
-gl_row:           .byte 0
-gl_col:           .byte 0
-gl_bits:          .byte 0
 
 mag_pick:         .byte 0       ; 1 = armed, choosing the region to magnify
 mag_cvx:          .word 0       ; candidate view origin during pick / rezoom centre

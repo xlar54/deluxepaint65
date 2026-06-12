@@ -8,11 +8,13 @@
 ;               (768 bytes, no header)
 ;=======================================================================================
 
-PIC_VISIBLE_X0      = CANVAS_X0
-PIC_VISIBLE_Y0      = TITLEBAR_H
-PIC_VISIBLE_W       = TOOLBOX_X
-PIC_VISIBLE_H       = SCREEN_H - TITLEBAR_H
-PIC_VISIBLE_CELLS   = PIC_VISIBLE_W / 8
+; Pictures are the FULL 320x200 page (the DPaint model). Pixels beneath a
+; visible panel are sourced from / loaded into the Attic panel saves, so panel
+; chrome is never baked into a file and a load never disturbs the chrome.
+PIC_VISIBLE_X0      = 0
+PIC_VISIBLE_Y0      = 0
+PIC_VISIBLE_W       = SCREEN_W
+PIC_VISIBLE_H       = SCREEN_H
 PIC_VISIBLE_X_END   = PIC_VISIBLE_X0 + PIC_VISIBLE_W
 
 ;---------------------------------------------------------------------------------------
@@ -800,13 +802,7 @@ _fwp_row_loop:
 _fwp_pix_loop:
         php
         sei
-        lda fs_x
-        sta plot_x
-        lda fs_x+1
-        sta plot_x+1
-        lda fs_y
-        sta plot_y
-        jsr canvas_get_pixel
+        jsr pic_page_read
         sta fs_byte
         plp
 
@@ -856,15 +852,8 @@ _frp_pix_loop:
 
         php
         sei
-        lda fs_x
-        sta plot_x
-        lda fs_x+1
-        sta plot_x+1
-        lda fs_y
-        sta plot_y
         lda fs_byte
-        sta plot_col
-        jsr canvas_plot
+        jsr pic_page_write
         plp
 
         jsr file_advance_x
@@ -876,6 +865,186 @@ _frp_pix_loop:
         jsr file_end_pixel_io
         clc
         rts
+
+;---------------------------------------------------------------------------------------
+; Full-page pixel access for save/load. While a panel is visible, the page strip
+; beneath it lives in its Attic panel save (paint/panels.asm), so those pixels
+; are read/written THERE; everything else goes through the screen page.
+;---------------------------------------------------------------------------------------
+pic_page_read:
+        jsr pic_strip_ptr
+        bcc _ppr_screen
+        ldz #0
+        lda [PTR],z
+        rts
+_ppr_screen:
+        lda fs_x
+        sta plot_x
+        lda fs_x+1
+        sta plot_x+1
+        lda fs_y
+        sta plot_y
+        jmp canvas_get_pixel
+
+pic_page_write:
+        sta pic_col
+        jsr pic_strip_ptr
+        bcc _ppw_screen
+        ldz #0
+        lda pic_col
+        sta [PTR],z
+        rts
+_ppw_screen:
+        lda fs_x
+        sta plot_x
+        lda fs_x+1
+        sta plot_x+1
+        lda fs_y
+        sta plot_y
+        lda pic_col
+        sta plot_col
+        jmp canvas_plot
+
+;---------------------------------------------------------------------------------------
+; pic_strip_ptr - if (fs_x, fs_y) lies beneath a VISIBLE panel, aim PTR at that
+; pixel's byte inside the Attic panel save and return carry set; carry clear
+; means the pixel is live on the screen page. Strip layouts must match the DMA
+; copies in paint/panels.asm:
+;   bar     = page cell row 0 packed linearly: (x/8)*64 + y*8 + (x&7)
+;   toolbox = cell rows 1-24, cell cols 37-39, 192 bytes per cell row:
+;             (row-1)*192 + (col-37)*64 + (y&7)*8 + (x&7)
+;---------------------------------------------------------------------------------------
+pic_strip_ptr:
+        lda bar_hidden
+        bne _psp_tools
+        lda fs_y
+        cmp #TITLEBAR_H
+        bcs _psp_tools
+        ; --- beneath the visible title bar ---
+        lda fs_x                ; (x & ~7) * 8 = byte offset of the pixel's cell
+        and #$F8
+        sta PTR
+        lda fs_x+1
+        sta PTR+1
+        ldx #3
+_psp_b8:
+        asl PTR
+        rol PTR+1
+        dex
+        bne _psp_b8
+        lda fs_y                ; + y*8 + (x&7)  (max 63, no carry between adds)
+        asl
+        asl
+        asl
+        sta pic_tmp
+        lda fs_x
+        and #7
+        clc
+        adc pic_tmp
+        clc
+        adc PTR
+        sta PTR
+        lda PTR+1
+        adc #0
+        sta PTR+1               ; ATTIC_PANEL_BAR_ADDR is 0 - nothing to add
+        bra _psp_attic
+
+_psp_tools:
+        lda tools_hidden
+        bne _psp_no
+        lda fs_x+1
+        beq _psp_no             ; x < 256: on-screen canvas
+        lda fs_x
+        cmp #<(CANVAS_X1+1)
+        bcc _psp_no             ; x < 296
+        lda fs_y
+        cmp #TITLEBAR_H
+        bcc _psp_no             ; toolbox chrome starts below the bar row
+        ; --- beneath the visible toolbox ---
+        lda fs_y
+        lsr
+        lsr
+        lsr                     ; cell row 1..24
+        sec
+        sbc #1
+        sta pic_off             ; (row-1) * 192 = (row-1)*64*3
+        lda #0
+        sta pic_off+1
+        ldx #6
+_psp_t64:
+        asl pic_off
+        rol pic_off+1
+        dex
+        bne _psp_t64
+        lda pic_off
+        sta pic_tmp
+        lda pic_off+1
+        sta pic_tmp2
+        asl pic_off
+        rol pic_off+1
+        clc
+        lda pic_off
+        adc pic_tmp
+        sta pic_off
+        lda pic_off+1
+        adc pic_tmp2
+        sta pic_off+1
+        lda fs_x                ; (cellcol-37)*64: x = 296..319 -> cell 37..39
+        lsr
+        lsr
+        lsr
+        clc
+        adc #32                 ; x>>3 for x >= 256
+        sec
+        sbc #37                 ; 0..2
+        asl
+        asl
+        asl
+        asl
+        asl
+        asl                     ; *64, max 128
+        sta pic_tmp
+        lda fs_y                ; + (y&7)*8
+        and #7
+        asl
+        asl
+        asl
+        clc
+        adc pic_tmp
+        sta pic_tmp
+        lda fs_x                ; + (x&7) -> in-row offset, max 191
+        and #7
+        clc
+        adc pic_tmp
+        clc
+        adc pic_off
+        sta PTR
+        lda pic_off+1
+        adc #0
+        sta PTR+1
+        clc
+        lda PTR
+        adc #<ATTIC_PANEL_TOOLS_ADDR
+        sta PTR
+        lda PTR+1
+        adc #>ATTIC_PANEL_TOOLS_ADDR
+        sta PTR+1
+
+_psp_attic:
+        lda #ATTIC_PANEL_BANK
+        sta PTR+2
+        lda #(ATTIC_PANEL_MB >> 4)
+        sta PTR+3
+        sec
+        rts
+_psp_no:
+        clc
+        rts
+
+pic_col:        .byte 0
+pic_tmp:        .byte 0
+pic_tmp2:       .byte 0
+pic_off:        .word 0
 
 file_advance_x:
         inc fs_x

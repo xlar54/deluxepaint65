@@ -95,7 +95,10 @@ s_picture_flipped: .text "Flipped", 0
 ; left in menu mode until that returns and the cursor leaves the strip.
 ;=======================================================================================
 menu_bar_update:
-        lda mouse_y
+        lda bar_hidden          ; hidden bar: no hover swap (F9 / top-edge
+        beq +                   ; right-click bring it back)
+        rts
++       lda mouse_y
         cmp #TITLEBAR_H
         bcc _mbu_over           ; y < TITLEBAR_H -> cursor is on the bar
         lda menu_bar_mode       ; off the bar: want the program name
@@ -130,7 +133,10 @@ menu_bar_fill:
 
 ;--- show the program name (default state) ---
 menu_bar_show_title:
-        jsr menu_bar_fill
+        lda bar_hidden          ; status setters must not paint over the page
+        beq +
+        rts
++       jsr menu_bar_fill
         lda #<s_brand
         sta $FA
         lda #>s_brand
@@ -139,7 +145,7 @@ menu_bar_show_title:
         sta modal_text_x
         lda #0
         sta modal_text_x+1
-        lda #1
+        lda #0
         sta modal_text_y
         lda #MENU_TEXT_COL
         sta modal_text_col
@@ -154,7 +160,7 @@ menu_bar_draw_title_status:
         sta modal_text_x
         lda #>TITLE_MODE_X
         sta modal_text_x+1
-        lda #1
+        lda #0
         sta modal_text_y
         lda #MENU_TEXT_COL
         sta modal_text_col
@@ -180,7 +186,7 @@ _mbd_loop:
         sta modal_text_x
         lda mbar_x_hi,x
         sta modal_text_x+1
-        lda #1                  ; one pixel down inside the 10px bar
+        lda #0                  ; 8px font fills the 8px bar
         sta modal_text_y
         lda #MENU_TEXT_COL
         sta modal_text_col
@@ -249,9 +255,19 @@ menu_shortcut_update:
         beq _msu_cycle
         cmp #$F8                ; F8 = Mode>Smooth
         beq _msu_smooth
-        cmp #$F9                ; F9 = Mode>Mix
-        beq _msu_mix
+        cmp #$F9                ; F9 = Menu Bar on/off (manual Appendix B; Mix is
+        beq _msu_bar            ; menu-only - the original gave it no key)
+        cmp #$FA                ; F10 = Toolbox & Menu Bar on/off (the MEGA65 has
+        beq _msu_panels         ; no separate Shift-F10; F10 already hides all)
         rts
+_msu_bar:
+        lda #0
+        sta KEY_ASCII
+        jmp panel_bar_toggle
+_msu_panels:
+        lda #0
+        sta KEY_ASCII
+        jmp panel_all_toggle
 _msu_blend:
         lda #0
         sta KEY_ASCII
@@ -260,10 +276,7 @@ _msu_smooth:
         lda #0
         sta KEY_ASCII
         jmp menu_set_mode_smooth
-_msu_mix:
-        lda #0
-        sta KEY_ASCII
-        jmp menu_set_mode_mix
+
 _msu_shade:
         lda #0
         sta KEY_ASCII
@@ -529,7 +542,10 @@ menu_set_title_status:
 menu_update_title_status:
         sta title_mode_lo
         stx title_mode_hi
-        lda menu_bar_mode
+        lda bar_hidden          ; hidden bar: remember the status, draw nothing
+        beq +                   ; (the ellipse angle readout painted on the page)
+        rts
++       lda menu_bar_mode
         beq _muts_partial
         lda #0
         sta menu_bar_mode

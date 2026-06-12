@@ -259,14 +259,29 @@ _bd_notmix:
 _bd_dispatch:
         lda brush_shape
         cmp #BRUSH_CUSTOM
-        beq _bd_custom
-        cmp #BRUSH_SQUARE
-        beq _bd_square
-        cmp #BRUSH_SPARSE
-        beq _bd_sparse
+        beq _bd_custom          ; custom dabs duplicate per PIXEL via sym_plot
+        lda sym_on
+        beq _bd_single
+        jmp brush_dab_sym
+_bd_single:
+        jmp brush_dab_one
+_bd_custom:
+        jmp custom_brush_dab
 
+;---------------------------------------------------------------------------------------
+; brush_dab_one - one symmetry-free dab of the built-in brush at (dab_x, dab_y).
+; brush_dab dispatches here directly, or via brush_dab_sym which re-enters with
+; transformed coordinates for every active symmetry copy (the built-in footprints
+; are all symmetric, so transforming the dab CENTRE equals per-point duplication).
+;---------------------------------------------------------------------------------------
+brush_dab_one:
+        lda brush_shape
+        cmp #BRUSH_SQUARE
+        beq _bdo_square
+        cmp #BRUSH_SPARSE
+        beq _bdo_sparse
         lda brush_size
-        bne _bd_circle
+        bne _bdo_circle
 
         lda dab_x
         sta plot_x
@@ -276,21 +291,9 @@ _bd_dispatch:
         sta plot_y
         lda draw_color
         sta plot_col
-        jsr canvas_plot         ; paint-layer seam -> active backend (fcm8_plot)
-        lda sym_on
-        beq _bd_done
-        jsr bd_mirror_dabx      ; plot_x = CANVAS_X1 - dab_x
-        lda dab_y
-        sta plot_y
-        lda draw_color
-        sta plot_col
-        jsr canvas_plot
-_bd_done:
-        rts
-_bd_custom:
-        jmp custom_brush_dab
+        jmp canvas_plot         ; paint-layer seam -> active backend (fcm8_plot)
 
-_bd_circle:
+_bdo_circle:
         lda dab_x
         sta circ_cx
         lda dab_x+1
@@ -304,55 +307,529 @@ _bd_circle:
         lda #0
         sta circ_grad
         sec                     ; filled
-        jsr draw_circle
-        lda sym_on
-        beq _bd_done2
-        jsr bd_mirror_dabx_w    ; circ_cx = CANVAS_X1 - dab_x (16-bit)
+        jmp draw_circle
+
+_bdo_square:
+        jsr bd_load_dab_center
+        lda brush_size
+        cmp #4
+        beq _bdo_square_block2
+        jmp bd_square_center
+_bdo_square_block2:
+        jmp bd_block2_center
+
+_bdo_sparse:
+        jsr bd_load_dab_center
+        jmp bd_sparse_center
+
+;---------------------------------------------------------------------------------------
+; Point-symmetry engine (manual p.204: Mirror = "mirror image duplication of each
+; point", Cyclic = rotated duplicates, around the centre sym_cx/sym_cy). Copies
+; are descriptor bytes transforming the point's (dx,dy) offset from the centre:
+;   bit 0: x takes dy (swap)   bit 1: negate the x term
+;   bit 2: y takes dx (swap)   bit 3: negate the y term
+; $FF terminates a copy list. Copies whose y leaves the page are skipped; x is
+; left to the plot-level clip (off-page x compares above canvas_right unsigned).
+;---------------------------------------------------------------------------------------
+brush_dab_sym:
+        jsr brush_dab_one       ; the primary dab
+        lda dab_x
+        sta sym_px
+        lda dab_x+1
+        sta sym_px+1
         lda dab_y
-        sta circ_cy
-        lda brush_size
-        sta circ_r
-        lda draw_color
-        sta circ_col
-        lda #0
-        sta circ_grad
+        sta sym_py
+        jsr sym_load_delta
+        jsr sym_iter_init
+_bds_loop:
+        jsr sym_iter_next
+        bcc _bds_end
+        lda sym_tx
+        sta dab_x
+        lda sym_tx+1
+        sta dab_x+1
+        lda sym_ty
+        sta dab_y
+        jsr brush_dab_one
+        bra _bds_loop
+_bds_end:
+        lda sym_px              ; restore the caller's dab position
+        sta dab_x
+        lda sym_px+1
+        sta dab_x+1
+        lda sym_py
+        sta dab_y
+        rts
+
+; sym_plot - canvas_plot, then duplicate the POINT across the active symmetry
+; copies. Per-pixel painters (custom brush) use this so Mirror truly mirrors
+; the brush image. Clobbers plot_*; pixel loops reload coordinates anyway.
+sym_plot:
+        jsr canvas_plot
+        lda sym_on
+        bne +
+        rts
++       lda plot_col
+        sta sym_pcol
+        lda plot_x
+        sta sym_px
+        lda plot_x+1
+        sta sym_px+1
+        lda plot_y
+        sta sym_py
+        jsr sym_load_delta
+        jsr sym_iter_init
+_syp_loop:
+        jsr sym_iter_next
+        bcc _syp_end
+        lda sym_tx
+        sta plot_x
+        lda sym_tx+1
+        sta plot_x+1
+        lda sym_ty
+        sta plot_y
+        lda sym_pcol
+        sta plot_col
+        jsr canvas_plot
+        bra _syp_loop
+_syp_end:
+        rts
+
+; sym_load_delta - (sym_px, sym_py) -> signed 16-bit offsets from the centre
+sym_load_delta:
         sec
-        jsr draw_circle
-_bd_done2:
+        lda sym_px
+        sbc sym_cx
+        sta sym_dx
+        lda sym_px+1
+        sbc sym_cx+1
+        sta sym_dx+1
+        sec
+        lda sym_py
+        sbc sym_cy
+        sta sym_dy
+        lda #0
+        sbc #0
+        sta sym_dy+1
         rts
 
-_bd_square:
-        jsr bd_load_dab_center
-        lda brush_size
-        cmp #4
-        beq _bd_square_block2
-        jsr bd_square_center
-        bra _bd_square_mirror
-_bd_square_block2:
-        jsr bd_block2_center
-_bd_square_mirror:
-        lda sym_on
-        beq _bd_square_done
-        jsr bd_load_mirror_center
-        lda brush_size
-        cmp #4
-        beq _bd_square_block2_m
-        jsr bd_square_center
-        bra _bd_square_done
-_bd_square_block2_m:
-        jsr bd_block2_center
-_bd_square_done:
+; sym_select - point sym_ti at the copy list for (sym_mode, sym_order)
+sym_select:
+        ldx #0
+        lda sym_order
+        cmp #2
+        bne +
+        ldx #1
++       cmp #4
+        bne +
+        ldx #2
++       lda sym_mode
+        beq +
+        inx
+        inx
+        inx
++       lda sym_off_tab,x
+        sta sym_ti
         rts
 
-_bd_sparse:
-        jsr bd_load_dab_center
-        jsr bd_sparse_center
-        lda sym_on
-        beq _bd_sparse_done
-        jsr bd_load_mirror_center
-        jsr bd_sparse_center
-_bd_sparse_done:
+; sym_xform - A = descriptor; sym_dx/dy -> sym_tx/sym_ty about the centre.
+; Carry set = y is on the page (0..199); clear = skip this copy.
+sym_xform:
+        sta sym_desc
+        and #1
+        beq _sx_xdx
+        lda sym_dy
+        sta sym_t
+        lda sym_dy+1
+        sta sym_t+1
+        bra _sx_xneg
+_sx_xdx:
+        lda sym_dx
+        sta sym_t
+        lda sym_dx+1
+        sta sym_t+1
+_sx_xneg:
+        lda sym_desc
+        and #2
+        beq _sx_xadd
+        jsr sym_neg_t
+_sx_xadd:
+        clc
+        lda sym_cx
+        adc sym_t
+        sta sym_tx
+        lda sym_cx+1
+        adc sym_t+1
+        sta sym_tx+1
+        lda sym_desc
+        and #4
+        beq _sx_ydy
+        lda sym_dx
+        sta sym_t
+        lda sym_dx+1
+        sta sym_t+1
+        bra _sx_yneg
+_sx_ydy:
+        lda sym_dy
+        sta sym_t
+        lda sym_dy+1
+        sta sym_t+1
+_sx_yneg:
+        lda sym_desc
+        and #8
+        beq _sx_yadd
+        jsr sym_neg_t
+_sx_yadd:
+        clc
+        lda sym_cy
+        adc sym_t
+        sta sym_ty
+        lda #0
+        adc sym_t+1
+        bne _sx_off             ; y went negative or past 255
+        lda sym_ty
+        cmp #200
+        bcs _sx_off
+        sec
         rts
+_sx_off:
+        clc
+        rts
+
+sym_neg_t:
+        sec
+        lda #0
+        sbc sym_t
+        sta sym_t
+        lda #0
+        sbc sym_t+1
+        sta sym_t+1
+        rts
+
+;---------------------------------------------------------------------------------------
+; Copy iterator. Orders 1/2/4 walk exact descriptor lists; orders 3/5/6 rotate
+; (dx,dy) by k*360/N degrees via the sine table read from the ovr-symmetry image
+; parked in Attic (hardware multiplier; sin*127 scale, so rotated copies run
+; ~1% small - invisible in paint). Mirror at those orders makes a second pass
+; with dx negated; its k=0 copy is the exact angle-0 mirror.
+;---------------------------------------------------------------------------------------
+sym_iter_init:
+        lda #0
+        sta sym_rot
+        sta sym_pass
+        sta sym_k
+        sta sym_ph
+        sta sym_ph+1
+        lda sym_order
+        cmp #3
+        beq _sii_rot
+        cmp #5
+        beq _sii_rot
+        cmp #6
+        beq _sii_rot
+        jmp sym_select
+_sii_rot:
+        inc sym_rot
+        rts
+
+; sym_iter_next - carry set: copy ready in sym_tx/sym_ty. carry clear: done.
+sym_iter_next:
+        lda sym_rot
+        bne _sin_rot
+_sin_desc:
+        ldx sym_ti
+        lda sym_blob,x
+        cmp #$FF
+        beq _sin_no
+        inc sym_ti
+        jsr sym_xform
+        bcc _sin_desc
+        sec
+        rts
+_sin_rot:
+        inc sym_k
+        jsr sym_step_add
+        lda sym_k
+        cmp sym_order
+        bcc _sin_emit           ; k = 1..N-1: rotated copy of (dx,dy)
+        lda sym_pass
+        bne _sin_no             ; mirrored pass finished
+        lda sym_mode
+        beq _sin_no             ; cyclic: the rotation pass was everything
+        inc sym_pass            ; mirror: run the ring again over (-dx,dy);
+        jsr sym_negate_dx       ; k=0 (angle 0) is the exact plain mirror
+        lda #0
+        sta sym_k
+        sta sym_ph
+        sta sym_ph+1
+_sin_emit:
+        lda sym_ph+1            ; angle = high byte of the 16-bit phase
+        jsr sym_rotate
+        bcc _sin_rot            ; copy left the page - skip to the next one
+        sec
+        rts
+_sin_no:
+        clc
+        rts
+
+sym_step_add:                   ; sym_ph += 65536/N (N = 3, 5 or 6)
+        ldx #0
+        lda sym_order
+        cmp #5
+        bne +
+        ldx #2
++       cmp #6
+        bne +
+        ldx #4
++       clc
+        lda sym_steps,x
+        adc sym_ph
+        sta sym_ph
+        lda sym_steps+1,x
+        adc sym_ph+1
+        sta sym_ph+1
+        rts
+sym_steps: .word 21845, 13107, 10923   ; 65536/3, 65536/5, 65536/6
+
+sym_negate_dx:
+        sec
+        lda #0
+        sbc sym_dx
+        sta sym_dx
+        lda #0
+        sbc sym_dx+1
+        sta sym_dx+1
+        rts
+
+; sym_rotate - A = angle (0-255 = full turn). (sym_dx,sym_dy) -> sym_tx/sym_ty
+; rotated about the centre. Carry set = y on the page. Angle 0 short-circuits
+; to the exact unrotated copy (keeps plain mirrors pixel-perfect).
+sym_rotate:
+        sta sym_ang
+        bne _syr_rot
+        clc
+        lda sym_cx
+        adc sym_dx
+        sta sym_tx
+        lda sym_cx+1
+        adc sym_dx+1
+        sta sym_tx+1
+        clc
+        lda sym_cy
+        adc sym_dy
+        sta sym_ty
+        lda #0
+        adc sym_dy+1
+        bne _syr_off
+        lda sym_ty
+        cmp #200
+        bcs _syr_off
+        sec
+        rts
+_syr_rot:
+        lda sym_ang
+        jsr sym_fetch_sin
+        sta sym_s
+        lda sym_ang
+        clc
+        adc #64                 ; cos(a) = sin(a + 90 degrees)
+        jsr sym_fetch_sin
+        sta sym_c
+        ; rx = (dx*cos - dy*sin) >> 7
+        lda sym_dx
+        sta smul_a
+        lda sym_dx+1
+        sta smul_a+1
+        lda sym_c
+        sta smul_b
+        jsr sym_smul
+        lda smul_r
+        sta sym_m1
+        lda smul_r+1
+        sta sym_m1+1
+        lda smul_r+2
+        sta sym_m1+2
+        lda sym_dy
+        sta smul_a
+        lda sym_dy+1
+        sta smul_a+1
+        lda sym_s
+        sta smul_b
+        jsr sym_smul
+        sec
+        lda sym_m1
+        sbc smul_r
+        sta sym_m1
+        lda sym_m1+1
+        sbc smul_r+1
+        sta sym_m1+1
+        lda sym_m1+2
+        sbc smul_r+2
+        sta sym_m1+2
+        asl sym_m1              ; >>7 = <<1, then keep the top two bytes
+        rol sym_m1+1
+        rol sym_m1+2
+        clc
+        lda sym_cx
+        adc sym_m1+1
+        sta sym_tx
+        lda sym_cx+1
+        adc sym_m1+2
+        sta sym_tx+1
+        ; ry = (dx*sin + dy*cos) >> 7
+        lda sym_dx
+        sta smul_a
+        lda sym_dx+1
+        sta smul_a+1
+        lda sym_s
+        sta smul_b
+        jsr sym_smul
+        lda smul_r
+        sta sym_m1
+        lda smul_r+1
+        sta sym_m1+1
+        lda smul_r+2
+        sta sym_m1+2
+        lda sym_dy
+        sta smul_a
+        lda sym_dy+1
+        sta smul_a+1
+        lda sym_c
+        sta smul_b
+        jsr sym_smul
+        clc
+        lda sym_m1
+        adc smul_r
+        sta sym_m1
+        lda sym_m1+1
+        adc smul_r+1
+        sta sym_m1+1
+        lda sym_m1+2
+        adc smul_r+2
+        sta sym_m1+2
+        asl sym_m1
+        rol sym_m1+1
+        rol sym_m1+2
+        clc
+        lda sym_cy
+        adc sym_m1+1
+        sta sym_ty
+        lda #0
+        adc sym_m1+2
+        bne _syr_off
+        lda sym_ty
+        cmp #200
+        bcs _syr_off
+        sec
+        rts
+_syr_off:
+        clc
+        rts
+
+; sym_fetch_sin - A = angle -> A = sin*127 (signed), read from the parked
+; ovr-symmetry overlay image in Attic. Borrows PTR like mix_lookup does;
+; every plot/get rewrites PTR anyway.
+sym_fetch_sin:
+        sta PTR
+        lda #>(ATTIC_OVR_SYMM_ADDR + OVR_SYMM_SIN_OFF)
+        sta PTR+1
+        lda #ATTIC_OVR_SYMM_BANK
+        sta PTR+2
+        lda #(ATTIC_OVR_SYMM_MB >> 4)
+        sta PTR+3
+        ldz #0
+        lda [PTR],z
+        rts
+
+; sym_smul - smul_r (24-bit signed) = smul_a (16 signed) * smul_b (8 signed)
+; via the hardware multiplier: positive operands, sign fixed up afterwards.
+sym_smul:
+        lda smul_a+1
+        eor smul_b
+        sta smul_sg
+        lda smul_a+1
+        bpl _ssmu_apos
+        sec
+        lda #0
+        sbc smul_a
+        sta MULTINA
+        lda #0
+        sbc smul_a+1
+        sta MULTINA+1
+        bra _ssmu_b
+_ssmu_apos:
+        lda smul_a
+        sta MULTINA
+        lda smul_a+1
+        sta MULTINA+1
+_ssmu_b:
+        lda #0
+        sta MULTINA+2
+        sta MULTINA+3
+        lda smul_b
+        bpl _ssmu_bpos
+        eor #$FF
+        clc
+        adc #1
+_ssmu_bpos:
+        sta MULTINB
+        lda #0
+        sta MULTINB+1
+        sta MULTINB+2
+        sta MULTINB+3
+        lda MULTOUT
+        sta smul_r
+        lda MULTOUT+1
+        sta smul_r+1
+        lda MULTOUT+2
+        sta smul_r+2
+        bit smul_sg
+        bpl _ssmu_done
+        sec
+        lda #0
+        sbc smul_r
+        sta smul_r
+        lda #0
+        sbc smul_r+1
+        sta smul_r+1
+        lda #0
+        sbc smul_r+2
+        sta smul_r+2
+_ssmu_done:
+        rts
+
+; copy lists: MX=2 MY=8 R180=10 R90=7 R270=13 D1=5 D2=15 (descriptor encoding)
+sym_off_tab: .byte 0, 2, 6, 14, 15, 17
+sym_blob:
+        .byte 2, $FF                            ; mirror order 1 (vertical mirror)
+        .byte 2, 8, 10, $FF                     ; mirror order 2 (4-way)
+        .byte 2, 8, 10, 7, 13, 5, 15, $FF       ; mirror order 4 (kaleidoscope)
+        .byte $FF                               ; cyclic order 1 (no copies)
+        .byte 10, $FF                           ; cyclic order 2 (180 degrees)
+        .byte 7, 10, 13, $FF                    ; cyclic order 4 (90-degree turns)
+
+sym_px:   .word 0               ; engine scratch (resident: survives overlays)
+sym_py:   .byte 0
+sym_dx:   .word 0
+sym_dy:   .word 0
+sym_t:    .word 0
+sym_tx:   .word 0
+sym_ty:   .byte 0
+sym_ti:   .byte 0
+sym_desc: .byte 0
+sym_pcol: .byte 0
+sym_rot:  .byte 0               ; iterator: 1 = rotation path (orders 3/5/6)
+sym_pass: .byte 0               ; 0 = rotation ring, 1 = mirrored ring
+sym_k:    .byte 0
+sym_ph:   .word 0               ; 16-bit angle phase accumulator
+sym_ang:  .byte 0
+sym_s:    .byte 0               ; sin*127 / cos*127 for the current angle
+sym_c:    .byte 0
+sym_m1:   .byte 0, 0, 0         ; 24-bit rotation accumulator
+smul_a:   .word 0               ; signed multiply operands/result
+smul_b:   .byte 0
+smul_sg:  .byte 0
+smul_r:   .byte 0, 0, 0
 
 ;---------------------------------------------------------------------------------------
 ; custom_brush_dab - render the current custom brush from Attic at dab_x/dab_y.
@@ -426,21 +903,7 @@ _cbd_draw:
         sta plot_y
         lda cb_colval
         sta plot_col
-        jsr canvas_plot
-        lda sym_on
-        beq _cbd_skip
-        sec
-        lda #<CANVAS_X1
-        sbc cb_px
-        sta plot_x
-        lda #>CANVAS_X1
-        sbc cb_px+1
-        sta plot_x+1
-        lda cb_py
-        sta plot_y
-        lda cb_colval
-        sta plot_col
-        jsr canvas_plot
+        jsr sym_plot            ; duplicates the point across active sym copies
 _cbd_skip:
         inc cb_px
         bne +
@@ -487,18 +950,6 @@ bd_load_dab_center:
         lda dab_x
         sta bd_cx
         lda dab_x+1
-        sta bd_cx+1
-        lda dab_y
-        sta bd_cy
-        rts
-
-bd_load_mirror_center:
-        sec
-        lda #<CANVAS_X1
-        sbc dab_x
-        sta bd_cx
-        lda #>CANVAS_X1
-        sbc dab_x+1
         sta bd_cx+1
         lda dab_y
         sta bd_cy
@@ -655,27 +1106,6 @@ _bdpo_y:
         lda draw_color
         sta plot_col
         jmp canvas_plot
-
-; bd_mirror_dabx  - plot_x  = CANVAS_X1 - dab_x  (mirror across vertical centre)
-bd_mirror_dabx:
-        sec
-        lda #<CANVAS_X1
-        sbc dab_x
-        sta plot_x
-        lda #>CANVAS_X1
-        sbc dab_x+1
-        sta plot_x+1
-        rts
-; bd_mirror_dabx_w - circ_cx = CANVAS_X1 - dab_x
-bd_mirror_dabx_w:
-        sec
-        lda #<CANVAS_X1
-        sbc dab_x
-        sta circ_cx
-        lda #>CANVAS_X1
-        sbc dab_x+1
-        sta circ_cx+1
-        rts
 
 ;---------------------------------------------------------------------------------------
 ; Stroke state
@@ -1086,12 +1516,13 @@ _smcp_go:
         sbc sm_tmp
         sta plot_x+1
         bmi _smcp_skip          ; source left of the canvas
-        cmp #>(CANVAS_X1+1)
+        cmp canvas_right+1
         bcc _smcp_y
         bne _smcp_skip
         lda plot_x
-        cmp #<(CANVAS_X1+1)
-        bcs _smcp_skip
+        cmp canvas_right
+        bcc _smcp_y
+        bne _smcp_skip          ; == canvas_right is still inside
 _smcp_y:
         ; source y = sm_cy - sign-extended sm_dy (8-bit)
         ldx #0
@@ -1314,14 +1745,16 @@ sm_smooth_pixel:
         bne _ssm_xhi
         lda sm_cx
         beq _ssm_done           ; x == 0
-        bra _ssm_ychk
 _ssm_xhi:
         lda sm_cx
-        cmp #<CANVAS_X1
-        beq _ssm_done           ; x == CANVAS_X1 (high byte is already 1 here)
+        cmp canvas_right        ; x == canvas_right (dynamic right border)
+        bne _ssm_ychk
+        lda sm_cx+1
+        cmp canvas_right+1
+        beq _ssm_done
 _ssm_ychk:
         lda sm_cy
-        cmp #CANVAS_Y0
+        cmp canvas_top          ; dynamic top border (0 with the bar hidden)
         beq _ssm_done
         cmp #CANVAS_Y1
         beq _ssm_done

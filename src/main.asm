@@ -175,10 +175,23 @@ ATTIC_OVR_RANGE_MB      = $80
 ATTIC_OVR_RANGE_BANK    = $04
 ATTIC_OVR_RANGE_ADDR    = $B000
 ATTIC_OVR_RANGE_PHYS    = $804B000
+ATTIC_OVR_SYMM_MB       = $80
+ATTIC_OVR_SYMM_BANK     = $04
+ATTIC_OVR_SYMM_ADDR     = $C000
+ATTIC_OVR_SYMM_PHYS     = $804C000
+OVR_SYMM_SIN_OFF        = $0E00         ; sin*127 table inside the parked overlay image
+ATTIC_OVR_TEXT_MB       = $80
+ATTIC_OVR_TEXT_BANK     = $04
+ATTIC_OVR_TEXT_ADDR     = $D000
+ATTIC_OVR_TEXT_PHYS     = $804D000
 ATTIC_MIXLUT_MB         = $80
 ATTIC_MIXLUT_BANK       = $05
 ATTIC_MIXLUT_ADDR       = $0000
 ATTIC_MIXLUT_PHYS       = $8050000      ; 64x64 mix table, 256-byte stride (a,b)
+ATTIC_PANEL_MB          = $80
+ATTIC_PANEL_BANK        = $06
+ATTIC_PANEL_BAR_ADDR    = $0000         ; page strip under the title bar (2560B)
+ATTIC_PANEL_TOOLS_ADDR  = $0A00         ; page strips under the toolbox (24x192B)
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
@@ -243,6 +256,7 @@ main:
 
         ; Paint state + UI.
         jsr paint_state_init
+        jsr panel_save_all              ; capture the page strips beneath the chrome
         jsr ui_draw                     ; DeluxePaint chrome (titlebar, toolbox, palette)
         jsr mouse_init
         jsr pointer_sprite_init
@@ -262,6 +276,9 @@ _ml_run:
         jsr ui_colorpick_update         ; eyedropper from the FG/BG colour indicator
         bcs main_loop
 
+        jsr sym_place_update            ; Symmetry requester Place: click re-centres
+        bcs main_loop
+
         jsr menu_shortcut_update        ; DPaint shortcuts: About/Quit, etc.
         jsr menu_bar_update             ; brand name <-> menu titles on hover
 
@@ -277,18 +294,19 @@ _ml_regular_input:
         lda mouse_left_click
         beq _ml_rclick
         lda mouse_y
-        cmp #TITLEBAR_H
-        bcs _ml_chktoolbar              ; y >= TITLEBAR_H -> toolbar/canvas
-        jsr menu_bar_click              ; y < TITLEBAR_H -> menu bar (opens a menu modally)
+        cmp canvas_top                  ; 0 while the bar is hidden -> never a menu hit
+        bcs _ml_chktoolbar
+        jsr menu_bar_click              ; over the visible menu bar
         jmp main_loop
 _ml_chktoolbar:
-        lda mouse_x+1
-        cmp #>TOOLBOX_X
-        bcc _ml_rclick                  ; x < 256 -> canvas
-        bne _ml_uihc                    ; x >= 512 (n/a) -> toolbar
+        lda mouse_x+1                   ; toolbar = x > canvas_right (only possible
+        cmp canvas_right+1              ; while the toolbox is visible)
+        bcc _ml_rclick
+        bne _ml_uihc
         lda mouse_x
-        cmp #<TOOLBOX_X
-        bcc _ml_rclick                  ; x < TOOLBOX_X -> canvas
+        cmp canvas_right
+        bcc _ml_rclick
+        beq _ml_rclick
 _ml_uihc:
         jsr ui_handle_click             ; x >= TOOLBOX_X -> toolbar (select / actions / palette)
         jmp main_loop
@@ -297,16 +315,25 @@ _ml_rclick:
         ; --- right-click on the toolbar: tool-specific modifier action ---
         lda mouse_right_click
         beq _ml_tool
+        lda bar_hidden                  ; hidden menu bar: right-click along the top
+        beq _ml_rcbar                   ; edge re-opens it (manual p.205)
         lda mouse_y
-        cmp #TITLEBAR_H
+        cmp #4
+        bcs _ml_rcbar
+        jsr panel_bar_show
+        jmp main_loop
+_ml_rcbar:
+        lda mouse_y
+        cmp canvas_top
         bcc _ml_tool
         lda mouse_x+1
-        cmp #>TOOLBOX_X
+        cmp canvas_right+1
         bcc _ml_tool
         bne _ml_rdo
         lda mouse_x
-        cmp #<TOOLBOX_X
+        cmp canvas_right
         bcc _ml_tool
+        beq _ml_tool
 _ml_rdo:
         jsr ui_handle_rclick
         jmp main_loop
@@ -377,6 +404,7 @@ _wr_wait:
         .include "paint/overlays.asm"
         .include "paint/ui.asm"
         .include "paint/menu.asm"
+        .include "paint/panels.asm"
 
 ;=======================================================================================
 ; Graphics library (canvas engine)

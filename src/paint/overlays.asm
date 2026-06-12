@@ -195,6 +195,62 @@ _oni_done:
 ;---------------------------------------------------------------------------------------
 ; ovr_spacing_invoke - open the Spacing requester if the asset loaded.
 ;---------------------------------------------------------------------------------------
+; Text tool transient calls: DMA the overlay in, jump to a fixed entry, RTS
+; returns straight to the resident caller. Missing asset degrades to a no-op.
+ovr_text_handler:
+        lda asset_ovr_text_ready
+        beq _otx_done
+        jsr ovr_text_dma
+        jmp OVR_WINDOW_ADDR
+_otx_done:
+        rts
+
+ovr_text_hide:
+        lda asset_ovr_text_ready
+        beq _otxh_done
+        jsr ovr_text_dma
+        jmp OVR_WINDOW_ADDR+3
+_otxh_done:
+        rts
+
+ovr_text_dma:
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_TEXT_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_TEXT_ADDR
+        .byte ATTIC_OVR_TEXT_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+        rts
+
+ovr_symmetry_invoke:
+        lda asset_ovr_symm_ready
+        beq _osy_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_SYMM_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_SYMM_ADDR
+        .byte ATTIC_OVR_SYMM_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_osy_done:
+        rts
+
 ovr_spacing_invoke:
         lda asset_ovr_spacing_ready
         beq _osi_done

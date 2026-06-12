@@ -112,10 +112,28 @@ _abl_range:
         bcs _abl_range_failed
         lda #1
         sta asset_ovr_range_ready
-        rts
+        bra _abl_symm
 _abl_range_failed:
         lda #0
         sta asset_ovr_range_ready
+_abl_symm:
+        jsr asset_load_ovr_symm
+        bcs _abl_symm_failed
+        lda #1
+        sta asset_ovr_symm_ready
+        bra _abl_text
+_abl_symm_failed:
+        lda #0
+        sta asset_ovr_symm_ready
+_abl_text:
+        jsr asset_load_ovr_text
+        bcs _abl_text_failed
+        lda #1
+        sta asset_ovr_text_ready
+        rts
+_abl_text_failed:
+        lda #0
+        sta asset_ovr_text_ready
         rts
 
 asset_load_uifont:
@@ -307,6 +325,48 @@ asset_load_ovr_spacing:
         sta asset_dst_mb
         jmp asset_load_to_attic
 
+asset_load_ovr_symm:
+        lda #<ovr_symm_name
+        sta asset_name_ptr
+        lda #>ovr_symm_name
+        sta asset_name_ptr+1
+        lda #ovr_symm_name_end - ovr_symm_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_SYMM_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_SYMM_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_SYMM_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_SYMM_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
+asset_load_ovr_text:
+        lda #<ovr_text_name
+        sta asset_name_ptr
+        lda #>ovr_text_name
+        sta asset_name_ptr+1
+        lda #ovr_text_name_end - ovr_text_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_TEXT_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_TEXT_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_TEXT_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_TEXT_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
 asset_load_ovr_menu:
         lda #<ovr_menu_name
         sta asset_name_ptr
@@ -485,6 +545,14 @@ ovr_range_name:
         .text "ovr-range"
 ovr_range_name_end:
 
+ovr_symm_name:
+        .text "ovr-symmetry"
+ovr_symm_name_end:
+
+ovr_text_name:
+        .text "ovr-text"
+ovr_text_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -504,3 +572,5 @@ asset_ovr_spacing_ready: .byte 0
 asset_ovr_menu_ready:   .byte 0
 asset_ovr_mag_ready:    .byte 0
 asset_ovr_range_ready:  .byte 0
+asset_ovr_symm_ready:   .byte 0
+asset_ovr_text_ready:   .byte 0

@@ -300,6 +300,9 @@ _el_draw_outline:
         sta _el_first_x+1
         lda _el_py
         sta _el_first_y
+        lda _el_clip
+        sta _el_first_clip
+        sta _el_prev_clip
 
         lda _el_px
         sta _el_prev_x
@@ -321,6 +324,10 @@ _el_step_store:
 _el_ol_loop:
         jsr _el_compute_point
 
+        lda _el_prev_clip       ; BOTH endpoints clamped = the segment is pinned
+        and _el_clip            ; flat along a canvas border - skip it. One clamped
+        bne _el_ol_advance      ; endpoint still draws, sealing the arc to the edge
+                                ; (a gap there let flood fills escape the shape)
         lda _el_prev_x
         sta line_x0
         lda _el_prev_x+1
@@ -335,6 +342,9 @@ _el_ol_loop:
         sta line_y1
         jsr shape_outline_line
 
+_el_ol_advance:
+        lda _el_clip
+        sta _el_prev_clip
         lda _el_px
         sta _el_prev_x
         lda _el_px+1
@@ -349,6 +359,9 @@ _el_ol_loop:
         bne _el_ol_loop
 
         ; Close loop
+        lda _el_prev_clip
+        and _el_first_clip
+        bne _el_ol_noclose
         lda _el_prev_x
         sta line_x0
         lda _el_prev_x+1
@@ -362,6 +375,7 @@ _el_ol_loop:
         lda _el_first_y
         sta line_y1
         jsr shape_outline_line
+_el_ol_noclose:
         rts
 
 
@@ -369,6 +383,8 @@ _el_ol_loop:
 ; _el_compute_point (unchanged)
 ;---------------------------------------------------------------------------------------
 _el_compute_point:
+        lda #0
+        sta _el_clip            ; set when this point had to be clamped off-canvas
         clc
         lda _el_angle
         adc #64
@@ -409,6 +425,7 @@ _el_cp_x_sub:
         sbc _el_offset+1
         sta _el_px+1
         bpl _el_cp_do_y
+        inc _el_clip
         lda #0
         sta _el_px
         sta _el_px+1
@@ -430,6 +447,7 @@ _el_cp_do_y:
         cmp #200
         bcc _el_cp_y_store
 _el_cp_y_clamp_hi:
+        inc _el_clip
         lda #199
         jmp _el_cp_y_store
 
@@ -438,6 +456,7 @@ _el_cp_y_sub:
         lda elip_cy
         sbc _el_mul_result+1
         bcs _el_cp_y_store
+        inc _el_clip
         lda #0
 
 _el_cp_y_store:
@@ -785,6 +804,9 @@ _el_step:       .byte 2
 _el_sin_angle:  .byte 0
 _el_sin_neg:    .byte 0
 _el_offset:     .word 0
+_el_clip:       .byte 0         ; current point was clamped off-canvas
+_el_prev_clip:  .byte 0
+_el_first_clip: .byte 0
 _el_px:         .word 0
 _el_py:         .byte 0
 _el_prev_x:     .word 0

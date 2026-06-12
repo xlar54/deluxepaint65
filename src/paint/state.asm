@@ -42,6 +42,9 @@ BPM_MIX         = 8     ; F9: brush colour mixes 50/50 with the page
 
 RANGE_COUNT     = 6     ; DPaint IV cycle ranges (contiguous palette index spans)
 
+SYM_MODE_MIRROR = 0     ; mirror-image duplication of each point (manual p.204)
+SYM_MODE_CYCLIC = 1     ; rotated duplication around the symmetry centre
+
 FILL_TYPE_SOLID      = 0        ; implemented fill type: flat fg/bg colour
 FILL_TYPE_BRUSH      = 1        ; UI state first; drawing support comes later
 FILL_TYPE_PERSPECT   = 2
@@ -93,7 +96,26 @@ paint_state_init:
         lda #0
         sta grid_on
         sta sym_on
+        sta sym_mode
+        sta sym_place
         sta mag_on
+        sta bar_hidden
+        sta tools_hidden
+        lda #1
+        sta sym_order
+        lda #<(SCREEN_W/2)
+        sta sym_cx
+        lda #>(SCREEN_W/2)
+        sta sym_cx+1
+        lda #(SCREEN_H/2)
+        sta sym_cy
+        lda #TITLEBAR_H
+        sta canvas_top
+        lda #<CANVAS_X1
+        sta canvas_right
+        lda #>CANVAS_X1
+        sta canvas_right+1
+        lda #0
         sta brush_index
         sta brush_shape
         sta custom_brush_valid
@@ -173,7 +195,16 @@ custom_brush_trans: .byte 0     ; transparent colour latched at pickup time
 cfreehand_fill: .byte 0         ; 0=continuous freehand, 1=filled freehand shape
 brushsel_poly_mode: .byte 0     ; 1=polygonal brush selector until another tool is chosen
 draw_color:     .byte 4         ; colour the active draw uses (fg or bg)
-sym_on:         .byte 0         ; symmetry mode: mirror drawing across the vertical centre
+bar_hidden:     .byte 0         ; F9: 1 = title/menu bar hidden (page revealed)
+tools_hidden:   .byte 0         ; F10: 1 = toolbox hidden
+canvas_top:     .byte 8         ; dynamic paint bounds: TITLEBAR_H or 0
+canvas_right:   .word 295       ; CANVAS_X1 or SCREEN_W-1
+sym_on:         .byte 0         ; symmetry on/off (SY tool)
+sym_mode:       .byte 0         ; SYM_MODE_MIRROR / SYM_MODE_CYCLIC
+sym_order:      .byte 1         ; symmetry order: 1, 2 or 4 points
+sym_cx:         .word 160       ; symmetry centre in page coords (default = page centre,
+sym_cy:         .byte 100       ; moved via the Symmetry requester's Place pick)
+sym_place:      .byte 0         ; 1 = the next canvas click re-centres the symmetry
 grid_on:        .byte 0         ; grid mode toggle
 grid_spacing_idx: .byte 1       ; cycle index: 0=4, 1=8, 2=16, 3=32
 grid_x_spacing: .byte 8         ; current grid X spacing in pixels
@@ -182,8 +213,6 @@ grid_x_half:   .byte 4          ; spacing/2 for nearest-grid rounding
 grid_y_half:   .byte 4
 grid_x_mask:   .byte $F8        ; low-byte mask for power-of-two snap
 grid_y_mask:   .byte $F8
-grid_x_max:    .word 288        ; last grid point inside the canvas
-grid_y_max:    .byte 194
 air_nozzle_idx: .byte 1         ; 0=tight, 1=normal, 2=wide, 3=broad
 air_radius:    .byte 8          ; random offset radius/half-span
 air_mask:      .byte $0F        ; mask for power-of-two spray span

@@ -369,8 +369,28 @@ _mcp_chkkey:
         rts
 _mcp_key:
         sta mag_key
+        cmp #$1D                ; is it one of OUR keys? (pan / zoom)
+        beq _mcp_eat
+        cmp #$9D
+        beq _mcp_eat
+        cmp #$11
+        beq _mcp_eat
+        cmp #$91
+        beq _mcp_eat
+        cmp #$3E
+        beq _mcp_eat
+        cmp #$3C
+        beq _mcp_eat
+        cmp #$2B
+        beq _mcp_eat
+        cmp #$2D
+        beq _mcp_eat
+        rts                     ; not ours: leave it for menu_shortcut_update
+                                ; (F9/F10 panel toggles, mode keys, Q, ? ...) -
+                                ; eating every key made those dead in magnify
+_mcp_eat:
         lda #0
-        sta KEY_ASCII           ; acknowledge
+        sta KEY_ASCII           ; acknowledge only what we handle
         lda mag_key
         cmp #$1D                ; CRSR right
         beq _mcp_right

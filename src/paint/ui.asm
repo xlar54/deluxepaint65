@@ -42,13 +42,19 @@ FILL    .macro x, y, w, h, col
 
 ;---------------------------------------------------------------------------------------
 ui_draw:
+        lda bar_hidden          ; hidden panels stay hidden across forced
+        bne _uid_nobar          ; redraws (magnify exit, undo, ...)
         jsr ui_titlebar
+_uid_nobar:
+        lda tools_hidden
+        bne _uid_notools
         jsr ui_panel
         jsr ui_brush_bank
         jsr ui_tools_all
         jsr ui_colorind
         jsr ui_buttons
         jsr ui_palette
+_uid_notools:
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -299,6 +305,10 @@ ui_panel:
 ; ui_brush_bank - draw the 24x16 DeluxePaint-style brush preview strip above the tools.
 ;---------------------------------------------------------------------------------------
 ui_brush_bank:
+        lda tools_hidden        ; toolbox hidden: nothing to draw
+        beq +
+        rts
++
         lda #<BRUSH_BANK_X
         sta bf_x
         lda #>BRUSH_BANK_X
@@ -550,6 +560,10 @@ _ubm_skip:
 
 ;---------------------------------------------------------------------------------------
 ui_tools_all:
+        lda tools_hidden        ; toolbox hidden: nothing to draw
+        beq +
+        rts
++
         ldx #0
 _uta:   stx ut_id
         jsr ui_draw_tool
@@ -986,6 +1000,10 @@ ui_draw_action_icon:
 ; ui_colorind - FG/BG colour indicator (BG surrounds centred FG swatch)
 ;---------------------------------------------------------------------------------------
 ui_colorind:
+        lda tools_hidden        ; toolbox hidden: nothing to draw
+        beq +
+        rts
++
         lda #<COLIND_BG_X
         sta rect_x
         lda #>COLIND_BG_X
@@ -1028,6 +1046,10 @@ ui_colorind:
 ; ui_buttons - UNDO / CLR action row below the tool matrix.
 ;---------------------------------------------------------------------------------------
 ui_buttons:
+        lda tools_hidden        ; toolbox hidden: nothing to draw
+        beq +
+        rts
++
         lda #$FF                ; action buttons are raised, never selected/inset
         sta ut_id
         lda #<ACTION_UNDO_X
@@ -1056,6 +1078,10 @@ ui_buttons:
 ; ui_palette - 64 swatches, 4 cols x 16 rows
 ;---------------------------------------------------------------------------------------
 ui_palette:
+        lda tools_hidden        ; toolbox hidden: nothing to draw
+        beq +
+        rts
++
         ldx #0
 _up:    stx up_i
         ; x = PAL_X + (i & 3) * PAL_SW_W
@@ -1106,24 +1132,30 @@ _up_xset:
 ;---------------------------------------------------------------------------------------
 ui_clear_canvas:
         jsr undo_capture
-        lda #<CANVAS_X0
+        lda #0
         sta rect_x
-        lda #>CANVAS_X0
         sta rect_x+1
-        lda #CANVAS_Y0
+        lda canvas_top          ; dynamic bounds: full screen with panels hidden
         sta rect_y
-        lda #<TOOLBOX_X         ; width = canvas (x 0..CANVAS_X1)
+        clc
+        lda canvas_right
+        adc #1
         sta rect_w
-        lda #>TOOLBOX_X
+        lda canvas_right+1
+        adc #0
         sta rect_w+1
-        lda #(SCREEN_H - CANVAS_Y0)
+        lda #SCREEN_H
+        sec
+        sbc canvas_top
         sta rect_h
         lda cur_bg
         sta rect_col
         lda #0
         sta rect_grad
         sec
-        jmp draw_rect
+        jsr draw_rect
+        lda cur_bg              ; the page extends beneath visible panels - wipe
+        jmp panel_strips_clear  ; their Attic save strips too
 
 ;---------------------------------------------------------------------------------------
 ; ui_colorpick_enter / ui_colorpick_update
@@ -1137,6 +1169,54 @@ ui_colorpick_enter:
         rts
 
 ; Carry set if the picker is active and normal input should be skipped this frame.
+;---------------------------------------------------------------------------------------
+; sym_place_update - while the Symmetry requester's Place pick is armed, the next
+; canvas click sets the symmetry centre (manual p.204). ESC cancels the pick.
+; Carry set while armed: this frame's input is consumed (eyedropper pattern).
+;---------------------------------------------------------------------------------------
+sym_place_update:
+        lda sym_place
+        bne _spu_active
+        clc
+        rts
+_spu_active:
+        lda KEY_ASCII
+        cmp #$1B
+        bne _spu_click
+        lda #0
+        sta KEY_ASCII
+        sta sym_place
+        sec
+        rts
+_spu_click:
+        lda mouse_left_click
+        beq _spu_hold
+        lda mouse_x+1           ; clicks on visible chrome don't re-centre
+        cmp canvas_right+1
+        bcc _spu_inx
+        bne _spu_hold
+        lda mouse_x
+        cmp canvas_right
+        bcc _spu_inx
+        bne _spu_hold
+_spu_inx:
+        lda mouse_y
+        cmp canvas_top
+        bcc _spu_hold
+        cmp #SCREEN_H
+        bcs _spu_hold
+        lda mouse_x
+        sta sym_cx
+        lda mouse_x+1
+        sta sym_cx+1
+        lda mouse_y
+        sta sym_cy
+        lda #0
+        sta sym_place
+_spu_hold:
+        sec
+        rts
+
 ui_colorpick_update:
         lda color_pick_active
         bne _ucpu_active
@@ -1673,6 +1753,8 @@ _uhr_col0:
         beq _uhr_airbrush
         cpx #TOOL_GRID
         beq _uhr_gridcycle
+        cpx #TOOL_SYMMETRY
+        beq _uhr_symreq
         cpx #TOOL_BRUSHSEL
         beq _uhr_restore_brush
         cpx #TOOL_RECT
@@ -1698,6 +1780,10 @@ _uhr_spacing:
         rts
 _uhr_gridcycle:
         jsr grid_cycle_spacing
+        jsr ui_tools_all
+        rts
+_uhr_symreq:
+        jsr ovr_symmetry_invoke
         jsr ui_tools_all
         rts
 _uhr_filltype:

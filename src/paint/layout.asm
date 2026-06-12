@@ -25,7 +25,7 @@ SCREEN_W            = CVM_LORES_W       ; 320
 SCREEN_H            = CVM_LORES_H       ; 200
 
 ; --- Title / menu bar ---
-TITLEBAR_H          = 10
+TITLEBAR_H          = 8                 ; one cell row - panels save/restore cell-aligned
 TITLEBAR_COL        = 2                 ; grey (ramped palette)
 
 ; --- Toolbar (right side, 24px wide) ---
