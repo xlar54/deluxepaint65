@@ -282,6 +282,32 @@ _omi_missing:
         rts
 
 ;---------------------------------------------------------------------------------------
+; ovr_range_invoke - open the cycle-Range requester if the asset loaded.
+; Ranges live resident (range_lo/range_hi/cur_range); the overlay edits them in place.
+;---------------------------------------------------------------------------------------
+ovr_range_invoke:
+        lda asset_ovr_range_ready
+        beq _ori_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_RANGE_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_RANGE_ADDR
+        .byte ATTIC_OVR_RANGE_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_ori_done:
+        rts
+
+;---------------------------------------------------------------------------------------
 ; ovr_floodfill_invoke - run the flood fill worker overlay if the asset loaded.
 ; Resident tools set flood_* parameters before calling.
 ;---------------------------------------------------------------------------------------

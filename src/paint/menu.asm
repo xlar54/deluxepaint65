@@ -38,6 +38,7 @@ CMD_MODE_REPLC  = 10
 CMD_MODE_SMEAR  = 11
 CMD_MODE_SHADE  = 12
 CMD_MODE_CYCLE  = 13
+CMD_RANGES      = 14
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -387,8 +388,12 @@ _md_chk_shade:
         jmp menu_set_mode_shade
 _md_chk_cycle:
         cmp #CMD_MODE_CYCLE
-        bne _md_done
+        bne _md_chk_ranges
         jmp menu_set_mode_cycle
+_md_chk_ranges:
+        cmp #CMD_RANGES
+        bne _md_done
+        jmp ovr_range_invoke
 _md_done:
         rts
 

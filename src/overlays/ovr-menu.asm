@@ -142,7 +142,7 @@ items_anim:
         .byte <s_control, >s_control, CMD_NOTIMPL
         .byte <s_method, >s_method, CMD_NOTIMPL
 items_color:
-        .byte <s_ranges, >s_ranges, CMD_NOTIMPL
+        .byte <s_ranges, >s_ranges, CMD_RANGES
         .byte <s_cycle, >s_cycle, CMD_NOTIMPL
         .byte <s_palette, >s_palette, CMD_NOTIMPL
         .byte <s_color_set, >s_color_set, CMD_NOTIMPL

@@ -103,10 +103,19 @@ _abl_mag:
         bcs _abl_mag_failed
         lda #1
         sta asset_ovr_mag_ready
-        rts
+        bra _abl_range
 _abl_mag_failed:
         lda #0
         sta asset_ovr_mag_ready
+_abl_range:
+        jsr asset_load_ovr_range
+        bcs _abl_range_failed
+        lda #1
+        sta asset_ovr_range_ready
+        rts
+_abl_range_failed:
+        lda #0
+        sta asset_ovr_range_ready
         rts
 
 asset_load_uifont:
@@ -340,6 +349,27 @@ asset_load_ovr_mag:
         sta asset_dst_mb
         jmp asset_load_to_attic
 
+asset_load_ovr_range:
+        lda #<ovr_range_name
+        sta asset_name_ptr
+        lda #>ovr_range_name
+        sta asset_name_ptr+1
+        lda #ovr_range_name_end - ovr_range_name
+        sta asset_name_len
+        lda #<OVR_ASSET_SIZE
+        sta asset_size
+        lda #>OVR_ASSET_SIZE
+        sta asset_size+1
+        lda #<ATTIC_OVR_RANGE_ADDR
+        sta asset_dst_addr
+        lda #>ATTIC_OVR_RANGE_ADDR
+        sta asset_dst_addr+1
+        lda #ATTIC_OVR_RANGE_BANK
+        sta asset_dst_bank
+        lda #ATTIC_OVR_RANGE_MB
+        sta asset_dst_mb
+        jmp asset_load_to_attic
+
 ;---------------------------------------------------------------------------------------
 ; asset_load_to_attic
 ;
@@ -451,6 +481,10 @@ ovr_mag_name:
         .text "ovr-mag"
 ovr_mag_name_end:
 
+ovr_range_name:
+        .text "ovr-range"
+ovr_range_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -469,3 +503,4 @@ asset_ovr_notimpl_ready: .byte 0
 asset_ovr_spacing_ready: .byte 0
 asset_ovr_menu_ready:   .byte 0
 asset_ovr_mag_ready:    .byte 0
+asset_ovr_range_ready:  .byte 0
