@@ -125,14 +125,14 @@ _mt_chkpick:
 _mt_cancel:
         lda #0
         sta mag_pick
-        jsr tool_clear_edit_state
+        jsr mag_clear_edit_keep_float
         jmp ui_tools_all
 _mt_arm:
         lda tool_has_prev
         beq _mt_arm_clean
         jsr tool_restore_prev
 _mt_arm_clean:
-        jsr tool_clear_edit_state
+        jsr mag_clear_edit_keep_float
         lda mag_zsh             ; first time? set default zoom
         bne _mt_arm_z
         lda #MAG_ZSH_DEF
@@ -157,7 +157,7 @@ _mlv_chkpick:
 _mlv_clr:
         lda #0
         sta mag_pick
-        jsr tool_clear_edit_state
+        jsr mag_clear_edit_keep_float
 _mlv_done:
         rts
 
@@ -199,7 +199,7 @@ mag_exit:
         lda #`CHAR_DATA
         sta cv_copy_dst+2
         jsr canvas_copy_page
-        jsr tool_clear_edit_state
+        jsr mag_clear_edit_keep_float
         lda #0
         sta mag_on
         sta mag_pick
@@ -258,7 +258,7 @@ _mp_nores:
         ; Clear any tool drag/edit state that may have leaked in from the normal
         ; canvas (an interrupted line/shape drag would otherwise make the first
         ; click in the zoom commit a line from the stale anchor instead of a dot).
-        jsr tool_clear_edit_state
+        jsr mag_clear_edit_keep_float
         lda #1
         sta mag_on
         sta mag_suppress        ; view-render mode (the draw redirect is off until a tool runs)
@@ -597,7 +597,7 @@ _mh_outside:
         jsr mag_prev_erase
         lda #1
         sta mag_suppress
-        jsr tool_clear_edit_state
+        jsr mag_clear_edit_keep_float
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -1074,5 +1074,24 @@ _msp_sh:
         sta PTR+3
         rts
 
+;---------------------------------------------------------------------------------------
+; mag_clear_edit_keep_float - tool_clear_edit_state, but a floating picked-up brush
+; SURVIVES magnify transitions (DPaint: the brush stays attached to the pointer on
+; either side of the split). The float still ends on brush/tool selection, which
+; goes through the resident tool_cancel_edit instead.
+;---------------------------------------------------------------------------------------
+mag_clear_edit_keep_float:
+        lda bsr_float_active
+        pha
+        lda bsr_float_cut
+        pha
+        jsr tool_clear_edit_state
+        pla
+        sta bsr_float_cut
+        pla
+        sta bsr_float_active
+        rts
+
         .cerror * > OVR_MODE_WINDOW_ADDR + OVR_MODE_WINDOW_SIZE, "magnify overlay exceeds OVR_MODE_WINDOW_SIZE"
+
         .fill OVR_MODE_WINDOW_ADDR + OVR_MODE_WINDOW_SIZE - *, 0

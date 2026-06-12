@@ -2975,6 +2975,10 @@ tool_brushpoly_lift:
         jmp draw_polygon_vertices
 
 tool_brush_float_handle:
+        lda mag_on              ; inside magnify the float rides the rubber-band
+        beq _tbf_normal         ; machinery instead of the $50000 snapshot (which
+        jmp tbf_mag_handle      ; IS the magnify source page)
+_tbf_normal:
         jsr tool_in_canvas
         bcs _tbf_in_canvas
         jsr tbf_end_stroke      ; a drag that wandered off the canvas ends here
@@ -3044,6 +3048,79 @@ tbf_end_stroke:
         sta bsr_float_paint
         sta stroke_active
         jmp tool_snapshot_page  ; also clears tool_has_prev
+
+;---------------------------------------------------------------------------------------
+; tbf_mag_handle - floating brush inside magnify (mouse already remapped to SOURCE
+; coords, plot redirect enabled by mag_handle). Hover draws the brush into both
+; views only (mag_preview); the wipe redraws it at the previous spot in mag_erase
+; mode, restoring exactly the (non-transparent) pixels it covered from the source.
+; Held = freehand trail committed to source + views. NO snapshot use in here.
+;---------------------------------------------------------------------------------------
+tbf_mag_handle:
+        jsr tool_clip_canvas
+        lda mouse_buttons
+        and #(MOUSE_BUTTON_LEFT | MOUSE_BUTTON_RIGHT)
+        bne _tbm_paint
+        ; release ends a stroke; the source already holds the trail (no snapshot)
+        lda bsr_float_paint
+        beq _tbm_hover
+        lda #0
+        sta bsr_float_paint
+        sta stroke_active
+_tbm_hover:
+        jsr tbf_mag_wipe        ; take last frame's hover image off the views
+        jsr tool_clamp_cursor
+        lda #1
+        sta mag_preview         ; both views only - never into the source
+        jsr tool_brush_float_draw
+        lda #0
+        sta mag_preview
+        lda cur_cx              ; remember the spot for the next wipe
+        sta bsr_pvx
+        lda cur_cx+1
+        sta bsr_pvx+1
+        lda cur_cy
+        sta bsr_pvy
+        lda #1
+        sta bsr_pvhave
+        jmp tool_clip_off
+_tbm_paint:
+        lda bsr_float_paint
+        bne _tbm_paint_go
+        jsr tbf_mag_wipe        ; stroke start: hover image off first
+        lda bsr_float_cut
+        bne _tbm_arm            ; the cut already captured undo at pickup
+        jsr undo_capture        ; (undo is magnify-aware)
+_tbm_arm:
+        lda #0
+        sta bsr_float_cut
+        sta stroke_active
+        lda #1
+        sta bsr_float_paint
+_tbm_paint_go:
+        jsr brush_stroke        ; dabs commit to source + views via the redirect
+        jmp tool_clip_off
+
+; tbf_mag_wipe - erase the hover image: redraw the brush at its previous spot with
+; mag_erase=1 (each plotted pixel is restored from the committed source).
+tbf_mag_wipe:
+        lda bsr_pvhave
+        bne +
+        rts
++       lda #0
+        sta bsr_pvhave
+        lda bsr_pvx
+        sta dab_x
+        lda bsr_pvx+1
+        sta dab_x+1
+        lda bsr_pvy
+        sta dab_y
+        lda #1
+        sta mag_erase
+        jsr custom_brush_dab
+        lda #0
+        sta mag_erase
+        rts
 
 tool_brush_float_draw:
         lda cur_cx
@@ -4563,6 +4640,7 @@ tool_clear_edit_state:
         sta bsr_float_active
         sta bsr_float_cut
         sta bsr_float_paint
+        sta bsr_pvhave
         sta tx_active
         sta stroke_active
         sta air_active
@@ -4650,6 +4728,9 @@ bsr_rows:         .byte 0
 bsr_float_active: .byte 0       ; 1 = picked-up brush is floating under the cursor until drop
 bsr_float_cut:    .byte 0       ; 1 = floating brush already captured undo before source clear
 bsr_float_paint:  .byte 0       ; 1 = float paint-stroke in progress (button held)
+bsr_pvx:          .word 0       ; magnify hover image position (for the erase wipe)
+bsr_pvy:          .byte 0
+bsr_pvhave:       .byte 0       ; 1 = a hover image is on the magnify views
 
 ab_rng:           .byte $A5     ; airbrush LFSR seed
 ab_dx:            .byte 0
