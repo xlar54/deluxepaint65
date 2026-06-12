@@ -3014,11 +3014,15 @@ _tbf_drop_clean:
         jsr undo_capture
 _tbf_drop_draw:
         jsr tool_brush_float_draw
+        ; DPaint: the captured brush KEEPS following the cursor and stamps a copy
+        ; on every click until another brush or tool is selected (both of those
+        ; paths cancel the float via tool_cancel_edit). bsr_float_active stays set;
+        ; refresh the float snapshot so the next preview restore preserves the
+        ; copy we just stamped instead of erasing it with stale pixels.
         lda #0
-        sta tool_has_prev
-        sta bsr_float_active
-        sta bsr_float_cut
-        jmp tool_clip_off
+        sta bsr_float_cut       ; after the first drop, later stamps are plain copies
+        jsr tool_clip_off
+        jmp tool_snapshot_page  ; re-snapshot (also clears tool_has_prev)
 
 tool_brush_float_draw:
         lda cur_cx
