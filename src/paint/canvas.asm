@@ -344,6 +344,8 @@ brush_dab_sym:
 _bds_loop:
         jsr sym_iter_next
         bcc _bds_end
+        lda sym_tyok
+        beq _bds_loop           ; copy is wholly above/below the page
         lda sym_tx
         sta dab_x
         lda sym_tx+1
@@ -382,6 +384,8 @@ sym_plot:
 _syp_loop:
         jsr sym_iter_next
         bcc _syp_end
+        lda sym_tyok
+        beq _syp_loop           ; copy is wholly above/below the page
         lda sym_tx
         sta plot_x
         lda sym_tx+1
@@ -394,6 +398,131 @@ _syp_loop:
         bra _syp_loop
 _syp_end:
         rts
+
+; gf_sym_hline - fill_hline's solid-span tail when symmetry is on: draw the
+; span, then one copy per active symmetry transform. A span's two endpoints
+; transform as a pair, so mirrored copies stay horizontal, 90-degree copies
+; come out vertical, and arbitrary rotations come out diagonal - the union of
+; span copies IS the transformed filled shape (same pinhole caveat as any
+; rotated fill). Copies whose endpoints leave the page are skipped; on-page
+; pixels still clip to the tool window like all painting.
+gf_sym_hline:
+        lda line_x0
+        sta gfs_x0
+        lda line_x0+1
+        sta gfs_x0+1
+        lda line_x1
+        sta gfs_x1
+        lda line_x1+1
+        sta gfs_x1+1
+        lda line_y0
+        sta gfs_y
+        jsr gfs_load_a
+        jsr sym_iter_init
+_gfsh_loop:
+        jsr sym_iter_next       ; endpoint A through the next copy transform
+        bcc _gfsh_done
+        lda sym_tyok            ; remember A's verdict and overshoot side
+        sta gfs_aok
+        lda sym_tyh
+        sta gfs_atyh
+        jsr gfs_clamp_ty        ; off-page y pins to the page edge; the plot
+        sta line_y0             ; clip trims the partially visible copy
+        lda sym_tx
+        sta line_x0
+        lda sym_tx+1
+        sta line_x0+1
+        lda gfs_x1              ; endpoint B through the SAME transform
+        sta sym_px
+        lda gfs_x1+1
+        sta sym_px+1
+        lda gfs_y
+        sta sym_py
+        jsr sym_xform_again
+        lda sym_tyok
+        ora gfs_aok
+        bne _gfsh_draw          ; at least one endpoint on the page
+        lda sym_tyh             ; both off: same edge -> nothing visible
+        eor gfs_atyh            ; (drawing would smear a line ALONG the edge);
+        bpl _gfsh_next          ; opposite edges -> the copy crosses the page
+_gfsh_draw:
+        jsr gfs_clamp_ty
+        sta line_y1
+        lda sym_tx
+        sta line_x1
+        lda sym_tx+1
+        sta line_x1+1
+        jsr draw_line
+_gfsh_next:
+        jsr gfs_load_a          ; A's deltas back for the next iteration
+        bra _gfsh_loop
+_gfsh_done:
+        ; redraw state = exactly as the caller set it, then the primary span
+        ; runs LAST as the unhooked tail call would - the span fillers keep
+        ; line_* across rows, so the hook must leave no fingerprints
+        lda gfs_x0
+        sta line_x0
+        lda gfs_x0+1
+        sta line_x0+1
+        lda gfs_x1
+        sta line_x1
+        lda gfs_x1+1
+        sta line_x1+1
+        lda gfs_y
+        sta line_y0
+        sta line_y1
+        jmp draw_line
+
+gfs_clamp_ty:                   ; A = sym_ty, or the page edge it overshot
+        lda sym_tyok            ; (sym_tyh holds the y-sum overshoot sign)
+        beq _gct_off
+        lda sym_ty
+        rts
+_gct_off:
+        lda sym_tyh
+        bmi _gct_top
+        lda #199
+        rts
+_gct_top:
+        lda #0
+        rts
+
+gfs_load_a:                     ; iterator deltas = span endpoint A (re-applying
+        lda gfs_x0              ; the rotation-mirror pass's dx negation)
+        sta sym_px
+        lda gfs_x0+1
+        sta sym_px+1
+        lda gfs_y
+        sta sym_py
+        jsr sym_load_delta
+        lda sym_rot
+        beq +
+        lda sym_pass
+        beq +
+        jsr sym_negate_dx
++       rts
+
+; sym_xform_again - run another point (sym_px/py) through the transform that
+; sym_iter_next just emitted. On-page verdict lands in sym_tyok.
+sym_xform_again:
+        jsr _sxa_inner
+        jmp sym_set_tyok
+_sxa_inner:
+        jsr sym_load_delta
+        lda sym_rot
+        beq _sxa_desc
+        lda sym_pass            ; mirrored ring: dx negates before rotating
+        beq +
+        jsr sym_negate_dx
++       lda sym_ph+1
+        jmp sym_rotate
+_sxa_desc:
+        lda sym_desc
+        jmp sym_xform
+
+gfs_x0:   .word 0               ; span being duplicated
+gfs_x1:   .word 0
+gfs_y:    .byte 0
 
 ; sym_load_delta - (sym_px, sym_py) -> signed 16-bit offsets from the centre
 sym_load_delta:
@@ -486,6 +615,7 @@ _sx_yadd:
         sta sym_ty
         lda #0
         adc sym_t+1
+        sta sym_tyh             ; sign of the overshoot for edge clamping
         bne _sx_off             ; y went negative or past 255
         lda sym_ty
         cmp #200
@@ -543,8 +673,8 @@ _sin_desc:
         beq _sin_no
         inc sym_ti
         jsr sym_xform
-        bcc _sin_desc
-        sec
+        jsr sym_set_tyok        ; carry -> sym_tyok; consumers decide whether
+        sec                     ; to skip (dabs) or clamp (fill spans)
         rts
 _sin_rot:
         inc sym_k
@@ -565,11 +695,17 @@ _sin_rot:
 _sin_emit:
         lda sym_ph+1            ; angle = high byte of the 16-bit phase
         jsr sym_rotate
-        bcc _sin_rot            ; copy left the page - skip to the next one
+        jsr sym_set_tyok
         sec
         rts
 _sin_no:
         clc
+        rts
+
+sym_set_tyok:                   ; sym_tyok = carry (1 = sym_ty is on the page)
+        lda #0
+        rol
+        sta sym_tyok
         rts
 
 sym_step_add:                   ; sym_ph += 65536/N (N = 3, 5 or 6)
@@ -620,6 +756,7 @@ sym_rotate:
         sta sym_ty
         lda #0
         adc sym_dy+1
+        sta sym_tyh
         bne _syr_off
         lda sym_ty
         cmp #200
@@ -716,6 +853,7 @@ _syr_rot:
         sta sym_ty
         lda #0
         adc sym_m1+2
+        sta sym_tyh
         bne _syr_off
         lda sym_ty
         cmp #200
@@ -815,6 +953,10 @@ sym_dy:   .word 0
 sym_t:    .word 0
 sym_tx:   .word 0
 sym_ty:   .byte 0
+sym_tyh:  .byte 0               ; y-sum high byte (off-page overshoot sign)
+sym_tyok: .byte 0               ; 1 = the last transformed y is on the page
+gfs_aok:  .byte 0               ; span endpoint A: on-page flag / overshoot sign
+gfs_atyh: .byte 0
 sym_ti:   .byte 0
 sym_desc: .byte 0
 sym_pcol: .byte 0

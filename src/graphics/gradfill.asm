@@ -78,6 +78,12 @@ _gf_go_solid:
         lda draw_color
         sta line_col
 _gf_plain:
+        lda sym_on              ; symmetry duplicates SPANS too, so filled shapes
+        beq _gf_nosym           ; mirror like DPaint's per-point duplication.
+        lda clip_enable         ; Same gate as above: tool fills only - never
+        beq _gf_nosym           ; chrome, requester or CLR rectangles.
+        jmp gf_sym_hline
+_gf_nosym:
         jmp draw_line           ; tail call to normal line drawing
 _gf_go_pattern:
         jmp _gf_pattern_hline
