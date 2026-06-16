@@ -19,6 +19,7 @@ if exist target\ovr-spacing del /q target\ovr-spacing
 if exist target\ovr-symmetry del /q target\ovr-symmetry
 if exist target\ovr-text del /q target\ovr-text
 if exist target\ovr-shape del /q target\ovr-shape
+if exist target\ovr-iff del /q target\ovr-iff
 if exist target\ovr-menu del /q target\ovr-menu
 if exist target\ovr-mag del /q target\ovr-mag
 if exist target\ovr-range del /q target\ovr-range
@@ -70,6 +71,9 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-range.asm -l target\ovr-range.lbl -L target\ovr-range.lst -o target\ovr-range
 if errorlevel 1 exit /b 1
 
+64tass.exe --cbm-prg -a src\overlays\ovr-iff.asm -l target\ovr-iff.lbl -L target\ovr-iff.lst -o target\ovr-iff
+if errorlevel 1 exit /b 1
+
 pushd target || exit /b 1
 if not exist deluxepaint65.d81 (
     c1541.exe -format "deluxepaint65,01" d81 deluxepaint65.d81
@@ -79,7 +83,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-iff ovr-iff -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
 if errorlevel 1 (
     popd
     exit /b 1

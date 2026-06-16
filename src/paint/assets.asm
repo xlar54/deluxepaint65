@@ -42,7 +42,7 @@ _abl_flag:
         rts
 _abl_tmp: .byte 0
 
-ASSET_COUNT = 15
+ASSET_COUNT = 16
 
 ; One 9-byte row per asset: name ptr (2), name len (1), byte count (2),
 ; Attic destination addr (2), bank (1), megabyte (1). Row order MUST match
@@ -137,6 +137,12 @@ asset_dir:
         .word OVR_ASSET_SIZE
         .word ATTIC_OVR_SHAPE_ADDR
         .byte ATTIC_OVR_SHAPE_BANK, ATTIC_OVR_SHAPE_MB
+
+        .word ovr_iff_name
+        .byte ovr_iff_name_end - ovr_iff_name
+        .word OVR_IFF_ASSET_SIZE
+        .word ATTIC_OVR_IFF_ADDR
+        .byte ATTIC_OVR_IFF_BANK, ATTIC_OVR_IFF_MB
 
 ;---------------------------------------------------------------------------------------
 ; asset_load_to_attic
@@ -265,6 +271,10 @@ ovr_shape_name:
         .text "ovr-shape"
 ovr_shape_name_end:
 
+ovr_iff_name:
+        .text "ovr-iff"
+ovr_iff_name_end:
+
 asset_name_ptr:         .word 0
 asset_name_len:         .byte 0
 asset_size:             .word 0
@@ -287,3 +297,4 @@ asset_ovr_range_ready:  .byte 0
 asset_ovr_symm_ready:   .byte 0
 asset_ovr_text_ready:   .byte 0
 asset_ovr_shape_ready:  .byte 0
+asset_ovr_iff_ready:    .byte 0

@@ -1161,6 +1161,7 @@ _frpal_b:
         sta $D300,x
         inc fs_pal_idx
         bne _frpal_b
+        jsr restore_ui_palette
         clc
         rts
 

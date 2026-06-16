@@ -448,7 +448,7 @@ rq_draw_bead:
         sta modal_w+1
         lda #13
         sta modal_h
-        lda #0                  ; black frame
+        lda #ICON_COL           ; black frame
         sta modal_col
         jsr modal_rect
         lda #<(RR_IND_X+1)
@@ -551,7 +551,7 @@ _rdg_tick:
         sta modal_w+1
         lda #3
         sta modal_h
-        lda #0
+        lda #ICON_COL
         sta modal_col
         jsr modal_rect
 _rdg_next:
@@ -580,7 +580,7 @@ rq_draw_bar:
         sta modal_w+1
         lda #(RR_BAR_H+2)
         sta modal_h
-        lda #0
+        lda #ICON_COL
         sta modal_col
         jsr modal_rect
         ; interior: panel face (covers the empty-range case)

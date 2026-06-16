@@ -383,7 +383,7 @@ file_draw_list_loop:
         bra file_draw_list_loop
 
 file_draw_list_scroll:
-        #FILE_RECT FILE_LIST_X + FILE_LIST_W - 8, FILE_LIST_Y + 2, 5, FILE_LIST_H - 4, 2
+        #FILE_RECT FILE_LIST_X + FILE_LIST_W - 8, FILE_LIST_Y + 2, 5, FILE_LIST_H - 4, BTN_FACE
         jsr file_draw_scroll_thumb
         rts
 
@@ -569,7 +569,7 @@ file_draw_name_field:
         rts
 
 file_draw_status:
-        #FILE_RECT FILE_STATUS_X, FILE_STATUS_Y, FILE_STATUS_W, FILE_STATUS_H, 2
+        #FILE_RECT FILE_STATUS_X, FILE_STATUS_Y, FILE_STATUS_W, FILE_STATUS_H, BTN_FACE
         lda file_status_lo
         sta $FA
         lda file_status_hi
@@ -585,7 +585,8 @@ file_draw_status:
         jmp modal_draw_text_zp
 
 file_add_key:
-        lda file_key
+        jsr file_normalize_key
+        sta file_key_norm
         cmp #$20
         bcc file_add_done
         cmp #$7F
@@ -600,7 +601,7 @@ file_add_key:
         cmp #FILE_NAME_MAX
         bcs file_add_done
         tax
-        lda file_key
+        lda file_key_norm
         sta file_name_buf,x
         inx
         stx file_name_len
@@ -608,6 +609,24 @@ file_add_key:
         sta file_name_buf,x
         jsr file_draw_name_field
 file_add_done:
+        rts
+
+file_normalize_key:
+        lda file_key
+        cmp #$C1
+        bcc file_normalize_ascii
+        cmp #$DB
+        bcs file_normalize_ascii
+        and #$7F
+        rts
+file_normalize_ascii:
+        cmp #$61
+        bcc file_normalize_done
+        cmp #$7B
+        bcs file_normalize_done
+        sec
+        sbc #$20
+file_normalize_done:
         rts
 
 file_draw_buttons:
@@ -878,6 +897,7 @@ file_hit_w:       .word 0
 file_hit_h:       .byte 0
 file_hit_dx:      .word 0
 file_key:         .byte 0
+file_key_norm:    .byte 0
 file_row_idx:     .byte 0
 file_row_abs:     .byte 0
 file_scroll:      .byte 0

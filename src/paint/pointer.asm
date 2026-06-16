@@ -8,6 +8,24 @@
 ;=======================================================================================
 
 ;---------------------------------------------------------------------------------------
+; detect_platform - set sprite_x_fix from PLATFORM_FLAGS (mega-simcity pattern).
+; Real MEGA65 hardware renders sprites ~16px left of Xemu; bit5 of $D60F is set on
+; real HW and clear under Xemu. Run after enable_40mhz (VIC-IV I/O unlock) and
+; before the pointer sprite is first positioned.
+;---------------------------------------------------------------------------------------
+detect_platform:
+        lda #0
+        sta sprite_x_fix
+        lda PLATFORM_FLAGS
+        and #PLATFORM_REAL_HW_BIT
+        beq +
+        lda #SPRITE_X_HW_FIX
+        sta sprite_x_fix
++       rts
+
+sprite_x_fix:   .byte 0         ; added to the pointer sprite X (16 on real HW)
+
+;---------------------------------------------------------------------------------------
 ; pointer_sprite_init
 ;---------------------------------------------------------------------------------------
 pointer_sprite_init:
@@ -46,7 +64,7 @@ pointer_sprite_init:
         and #%11111110
         sta SPRITE_PRIORITY
 
-        lda #4                  ; white (ramped palette)                ; white arrow
+        lda #UI_WHITE           ; white arrow
         sta SPRITE0_COLOR
 
         ; Relocatable sprite-pointer block -> paint_sprite_ptrs in bank 0.
@@ -95,6 +113,13 @@ _pp_use_mouse:
         adc #0
         sta pointer_x_hi
 _pp_xhot:
+        clc                     ; real-HW sprite-X correction (0 under Xemu);
+        lda SPRITE0_X           ; display only - hit-testing uses mouse_x/cur_cx
+        adc sprite_x_fix
+        sta SPRITE0_X
+        lda pointer_x_hi
+        adc #0
+        sta pointer_x_hi
         sec
         lda SPRITE0_X
         sbc pointer_hot_x
@@ -213,7 +238,7 @@ pointer_set_arrow:
         lda #0
         sta pointer_hot_x
         sta pointer_hot_y
-        lda #4                  ; white (ramped palette)                ; normal pointer colour
+        lda #UI_WHITE           ; normal pointer colour
         sta SPRITE0_COLOR
         lda #<(pointer_shape / 64)
         sta paint_sprite_ptrs
@@ -225,7 +250,7 @@ pointer_set_eyedropper:
         lda #0
         sta pointer_hot_x
         sta pointer_hot_y
-        lda #4                  ; white (ramped palette)
+        lda #UI_WHITE
         sta SPRITE0_COLOR
         lda #<(pointer_eyedropper_shape / 64)
         sta paint_sprite_ptrs
@@ -261,7 +286,7 @@ pointer_set_size:
         lda #0                  ; SIZE label hangs down/right from the nozzle centre
         sta pointer_hot_x
         sta pointer_hot_y
-        lda #4                  ; white (ramped palette)
+        lda #UI_WHITE
         sta SPRITE0_COLOR
         lda #<(pointer_size_shape / 64)
         sta paint_sprite_ptrs
@@ -279,16 +304,16 @@ pointer_crosshair_color:
         lda mouse_y
         sta plot_y
         jsr canvas_get_pixel
-        cmp #$02                ; red underneath the crosshair hotspot?
+        cmp #UI_RED             ; red underneath the crosshair hotspot?
         bne _pcc_red
 
         lda pointer_flash
         and #$08
         beq _pcc_red
-        lda #$00                ; black phase when red would disappear on red art
+        lda #UI_BLACK           ; black phase when red would disappear on red art
         bra _pcc_store
 _pcc_red:
-        lda #$02                ; normal paint cursor colour: red
+        lda #UI_RED             ; normal paint cursor colour: red
 _pcc_store:
         sta SPRITE0_COLOR
         rts

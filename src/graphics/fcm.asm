@@ -348,7 +348,7 @@ _ssm_rp_ramp_loop:
         lda _ssm_rp_ramp
         cmp #48
         bne _ssm_rp_ramp_loop
-        rts
+        jmp restore_ui_palette
 
 _ssm_rp_defaults:
         ; DPaint-style RAMPED default palette (replaces the old C64 set) so the
@@ -407,6 +407,62 @@ _spc_idx: .byte 0
 _spc_r:   .byte 0
 _spc_g:   .byte 0
 _spc_b:   .byte 0
+
+;---------------------------------------------------------------------------------------
+; restore_ui_palette - Repaint the reserved 240..247 UI palette slots.
+; Picture/IFF loads may replace the hardware palette; call this afterwards so the
+; resident chrome remains stable.
+;---------------------------------------------------------------------------------------
+restore_ui_palette:
+        lda #$00
+        sta $D100+UI_BLACK
+        sta $D200+UI_BLACK
+        sta $D300+UI_BLACK
+
+        lda #$44
+        sta $D100+UI_DARK_GREY
+        sta $D200+UI_DARK_GREY
+        sta $D300+UI_DARK_GREY
+
+        lda #$99
+        sta $D100+UI_GREY
+        sta $D200+UI_GREY
+        sta $D300+UI_GREY
+
+        lda #$CC
+        sta $D100+UI_LIGHT_GREY
+        sta $D200+UI_LIGHT_GREY
+        sta $D300+UI_LIGHT_GREY
+
+        lda #$FF
+        sta $D100+UI_WHITE
+        sta $D200+UI_WHITE
+        sta $D300+UI_WHITE
+
+        lda #$FF
+        sta $D100+UI_RED
+        lda #$00
+        sta $D200+UI_RED
+        sta $D300+UI_RED
+
+        lda #$77
+        sta $D100+UI_HILITE
+        lda #$99
+        sta $D200+UI_HILITE
+        lda #$FF
+        sta $D300+UI_HILITE
+
+        lda #$DD
+        sta $D100+UI_SPARE
+        lda #$77
+        sta $D200+UI_SPARE
+        lda #$CC
+        sta $D300+UI_SPARE
+
+        lda #UI_BLACK
+        sta BORDERCOL
+        sta BACKCOL
+        rts
 
 ;---------------------------------------------------------------------------------------
 ; palette_nibble_to_byte - Convert a 0-15 RGB component to VIC-IV byte format.

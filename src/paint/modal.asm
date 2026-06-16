@@ -42,6 +42,7 @@ modal_rect:
 modal_bevel_box:
         ; face
         lda modal_face_col
+        jsr modal_map_bevel_col
         sta modal_col
         jsr modal_rect
 
@@ -58,6 +59,7 @@ modal_bevel_box:
         lda #1
         sta modal_h
         lda modal_light_col
+        jsr modal_map_bevel_col
         sta modal_col
         jsr modal_rect
 
@@ -73,6 +75,7 @@ modal_bevel_box:
         lda #0
         sta modal_w+1
         lda modal_light_col
+        jsr modal_map_bevel_col
         sta modal_col
         jsr modal_rect
 
@@ -90,6 +93,7 @@ modal_bevel_box:
         lda #1
         sta modal_h
         lda modal_dark_col
+        jsr modal_map_bevel_col
         sta modal_col
         jsr modal_rect
 
@@ -117,6 +121,7 @@ modal_bevel_box:
         lda #0
         sta modal_w+1
         lda modal_dark_col
+        jsr modal_map_bevel_col
         sta modal_col
         jsr modal_rect
 
@@ -131,6 +136,28 @@ modal_bevel_box:
         sta modal_w+1
         rts
 
+modal_map_bevel_col:
+        cmp #0
+        bne _mmbc_chk2
+        lda #BTN_DARK
+        rts
+_mmbc_chk2:
+        cmp #2
+        bne _mmbc_chk3
+        lda #BTN_FACE
+        rts
+_mmbc_chk3:
+        cmp #3
+        bne _mmbc_chk4
+        lda #UI_LIGHT_GREY
+        rts
+_mmbc_chk4:
+        cmp #4
+        bne _mmbc_done
+        lda #BTN_LIGHT
+_mmbc_done:
+        rts
+
 ;---------------------------------------------------------------------------------------
 ; modal_draw_text_zp - draw zero-terminated text pointed to by $FA/$FB.
 ; Inputs: modal_text_x(w), modal_text_y, modal_text_col.
@@ -143,7 +170,9 @@ modal_draw_text_zp:
         lda modal_text_y
         sta ui_txt_y
         lda modal_text_col
-        sta ui_txt_col
+        bne +
+        lda #ICON_COL
++       sta ui_txt_col
         jmp ui_draw_text_zp
 
 ;---------------------------------------------------------------------------------------
@@ -432,7 +461,7 @@ modal_dark_col:   .byte BTN_DARK
 
 modal_text_x:     .word 0
 modal_text_y:     .byte 0
-modal_text_col:   .byte 0
+modal_text_col:   .byte ICON_COL
 
 modal_cc0:        .byte 0
 modal_cc1:        .byte 0

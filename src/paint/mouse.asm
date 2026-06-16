@@ -11,10 +11,28 @@
 ;=======================================================================================
 
 MOUSE_BUTTON_LEFT       = $10
-MOUSE_BUTTON_RIGHT      = $01           ; 1351 right button = CIA1 PORT_B bit 0
+MOUSE_BUTTON_RIGHT      = $01           ; 1351 right button = joystick "up" (bit 0)
 MOUSE_BUTTON_SETTLE     = $40
 MOUSE_POT_READ_TRIES    = $20
 MOUSE_POT_PORT1_SELECT  = $7F
+
+; --- Which control port the 1351 is plugged into (1 or 2) ----------------------
+; The C64/MEGA65 CIA reverses the joystick ports: CIA1 Port A ($DC00) = joystick
+; port 2, Port B ($DC01) = joystick port 1. The MEGA65 pot registers are
+; $D620/$D621 = port 1 pots (POT A), $D622/$D623 = port 2 pots (POT B). Flip
+; MOUSE_PORT and rebuild to move motion + buttons to the other port together.
+MOUSE_PORT              = 1
+.if MOUSE_PORT == 2
+MOU_POT_X               = $D622
+MOU_POT_Y               = $D623
+MOU_POT_SELECT          = $BF           ; CIA1 PRA bits 7,6 = %10 -> port 2 pots
+MOU_BUTTON_PORT         = CIA1_PORT_A   ; joystick port 2
+.else
+MOU_POT_X               = M65_POT_PORT_A_X
+MOU_POT_Y               = M65_POT_PORT_A_Y
+MOU_POT_SELECT          = MOUSE_POT_PORT1_SELECT  ; PRA bits 7,6 = %01 -> port 1
+MOU_BUTTON_PORT         = CIA1_PORT_B   ; joystick port 1
+.endif
 MOUSE_MAX_DELTA         = 24
 MOUSE_MAX_X             = CVM_LORES_W-1     ; 319 - full-screen pointer bounds
 MOUSE_MAX_Y             = CVM_LORES_H-1     ; 199
@@ -281,7 +299,7 @@ mou_select_pots:
         lda CIA1_DDRA
         ora #%11000000
         sta CIA1_DDRA
-        lda #MOUSE_POT_PORT1_SELECT
+        lda #MOU_POT_SELECT
         sta CIA1_PORT_A
         rts
 
@@ -296,8 +314,8 @@ _mse_i: dex
 
 mou_read_pot_x:
         ldy #MOUSE_POT_READ_TRIES
-_mrpx:  lda M65_POT_PORT_A_X
-        cmp M65_POT_PORT_A_X
+_mrpx:  lda MOU_POT_X
+        cmp MOU_POT_X
         beq _mrpx_ok
         dey
         bne _mrpx
@@ -308,8 +326,8 @@ _mrpx_ok:
 
 mou_read_pot_y:
         ldy #MOUSE_POT_READ_TRIES
-_mrpy:  lda M65_POT_PORT_A_Y
-        cmp M65_POT_PORT_A_Y
+_mrpy:  lda MOU_POT_Y
+        cmp MOU_POT_Y
         beq _mrpy_ok
         dey
         bne _mrpy
@@ -329,7 +347,7 @@ mouse_read_buttons:
         ldx #MOUSE_BUTTON_SETTLE
 _mrb:   dex
         bne _mrb
-        lda CIA1_PORT_B
+        lda MOU_BUTTON_PORT
         eor #$FF
         and #(MOUSE_BUTTON_LEFT | MOUSE_BUTTON_RIGHT)
         sta mouse_buttons

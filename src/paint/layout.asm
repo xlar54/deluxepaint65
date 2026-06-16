@@ -26,16 +26,32 @@ SCREEN_H            = CVM_LORES_H       ; 200
 
 ; --- Title / menu bar ---
 TITLEBAR_H          = 8                 ; one cell row - panels save/restore cell-aligned
-TITLEBAR_COL        = 2                 ; grey (ramped palette)
+
+; --- Reserved UI palette entries ---
+; IFF/picture palettes may replace colours 0..239. The chrome lives in 240..247 so
+; menu bars, requesters, icons, and hardware cursors stay readable after imports.
+UI_RESERVED_FIRST   = $F0
+UI_RESERVED_LAST    = $F7
+UI_RESERVED_REMAP   = $F8              ; imported pixels in the UI range map here
+UI_BLACK            = $F0
+UI_DARK_GREY        = $F1
+UI_GREY             = $F2
+UI_LIGHT_GREY       = $F3
+UI_WHITE            = $F4
+UI_RED              = $F5
+UI_HILITE           = $F6
+UI_SPARE            = $F7
+
+TITLEBAR_COL        = UI_GREY
 
 ; --- Toolbar (right side, 24px wide) ---
 TOOLBOX_W           = 24
 TOOLBOX_X           = SCREEN_W - TOOLBOX_W      ; 296
-TOOLBOX_BG          = 1                 ; dark grey panel behind the buttons
-BTN_FACE            = 2                 ; button face (grey)
-BTN_LIGHT           = 4                 ; bevel highlight (white) - top/left
-BTN_DARK            = 0                 ; bevel shadow (black)   - bottom/right
-ICON_COL            = 0                 ; icon colour (black)
+TOOLBOX_BG          = UI_DARK_GREY      ; dark grey panel behind the buttons
+BTN_FACE            = UI_GREY           ; button face (grey)
+BTN_LIGHT           = UI_WHITE          ; bevel highlight (white) - top/left
+BTN_DARK            = UI_BLACK          ; bevel shadow (black)   - bottom/right
+ICON_COL            = UI_BLACK          ; icon colour (black)
 
 ; --- Brush bank at the top of the toolbar (visual only for now) ---
 BRUSH_BANK_X       = TOOLBOX_X

@@ -29,7 +29,7 @@
 mpanel_x_lo:    .byte <2, <62, <106, <142, <178, <208, <224
 mpanel_x_hi:    .byte >2, >62, >106, >142, >178, >208, >224
 mpanel_w:       .byte 136, 80, 72, 80, 96, 112, 96
-mitemcount:     .byte 11, 10, 9, 7, 9, 7, 11
+mitemcount:     .byte 13, 10, 9, 7, 9, 7, 11
 mitems_lo:      .byte <items_picture, <items_brush, <items_mode, <items_anim, <items_color, <items_effect, <items_prefs
 mitems_hi:      .byte >items_picture, >items_brush, >items_mode, >items_anim, >items_color, >items_effect, >items_prefs
 
@@ -39,6 +39,8 @@ mitems_hi:      .byte >items_picture, >items_brush, >items_mode, >items_anim, >i
 ;=======================================================================================
 s_load:         .text "Load...", 0
 s_save:         .text "Save...", 0
+s_import_iff:   .text "Import IFF...", 0
+s_export_iff:   .text "Export IFF...", 0
 s_delete:       .text "Delete...", 0
 s_print:        .text "Print...", 0
 s_flip:         .text "Flip", 0
@@ -101,6 +103,8 @@ s_fastadjust:   .text "FastAdjust", 0
 items_picture:
         .byte <s_load, >s_load, CMD_LOAD
         .byte <s_save, >s_save, CMD_SAVE
+        .byte <s_import_iff, >s_import_iff, CMD_IMPORT_IFF
+        .byte <s_export_iff, >s_export_iff, CMD_EXPORT_IFF
         .byte <s_delete, >s_delete, CMD_DELETE
         .byte <s_print, >s_print, CMD_NOTIMPL
         .byte <s_flip, >s_flip, CMD_FLIP

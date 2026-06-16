@@ -719,7 +719,7 @@ air_size_draw_circle:
         sta circ_cy
         lda air_radius
         sta circ_r
-        lda #4                  ; white preview circle
+        lda #UI_WHITE           ; white preview circle
         sta circ_col
         lda #0
         sta circ_grad
@@ -2051,7 +2051,7 @@ _tpdp_rubber:
         jmp tool_spaced_line
 
 tool_brushpoly_draw_preview:
-        lda #4                  ; white marquee
+        lda #UI_WHITE           ; white marquee
         sta line_col
 
         lda pg_count
@@ -2285,7 +2285,7 @@ tool_brushsel_draw_outline:
         sta rect_w+1
         lda bsr_h
         sta rect_h
-        lda #4                  ; white marquee
+        lda #UI_WHITE           ; white marquee
         sta rect_col
         lda #0
         sta rect_grad
@@ -2307,7 +2307,7 @@ tool_brushsel_crosshair_cells:
         jmp tool_bbox_to_cells
 
 tool_brushsel_draw_crosshair:
-        lda #4                  ; white crosshair
+        lda #UI_WHITE           ; white crosshair
         sta line_col
 
         lda #0

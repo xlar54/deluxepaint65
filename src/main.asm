@@ -108,6 +108,7 @@ KERNAL_CLOSE            = $FFC3
 KERNAL_CHKIN            = $FFC6
 KERNAL_CHKOUT           = $FFC9
 KERNAL_CLRCHN           = $FFCC
+CPU_RESET_VECTOR        = $FFFC         ; Quit warm-reboots through this
 KERNAL_CHRIN            = $FFCF
 KERNAL_CHROUT           = $FFD2
 KERNAL_LOAD             = $FFD5
@@ -188,6 +189,10 @@ ATTIC_OVR_SHAPE_MB      = $80
 ATTIC_OVR_SHAPE_BANK    = $04
 ATTIC_OVR_SHAPE_ADDR    = $E000
 ATTIC_OVR_SHAPE_PHYS    = $804E000
+ATTIC_OVR_IFF_MB        = $80
+ATTIC_OVR_IFF_BANK      = $07
+ATTIC_OVR_IFF_ADDR      = $0000
+ATTIC_OVR_IFF_PHYS      = $8070000
 ATTIC_MIXLUT_MB         = $80
 ATTIC_MIXLUT_BANK       = $05
 ATTIC_MIXLUT_ADDR       = $0000
@@ -211,6 +216,8 @@ OVR_WINDOW_SIZE         = $1000         ; 4 KB MODAL window shared by call-retur
 OVR_ASSET_SIZE          = OVR_WINDOW_SIZE
 OVR_FILE_WINDOW_SIZE    = $2000         ; 8 KB CPU window used only by ovr-file
 OVR_FILE_ASSET_SIZE     = OVR_FILE_WINDOW_SIZE
+OVR_IFF_WINDOW_SIZE     = $2000         ; 8 KB CPU window for the IFF exporter
+OVR_IFF_ASSET_SIZE      = OVR_IFF_WINDOW_SIZE
 OVR_MODE_WINDOW_ADDR    = $B000         ; 4 KB MODE window: one persistent paint mode
 OVR_MODE_WINDOW_SIZE    = $1000         ; (magnify; later stencil/perspective). Only
                                         ; ovr-file may trespass here, after
@@ -222,6 +229,15 @@ OVR_MODE_WINDOW_SIZE    = $1000         ; (magnify; later stencil/perspective). 
 ; Sprite pointer placement: VIC sprite coords = canvas pixel + these offsets.
 SPRITE_SCREEN_X         = $18           ; 24 = standard sprite-X at screen left edge
 SPRITE_SCREEN_Y         = 50
+
+; Real MEGA65 hardware renders sprites ~16px left of where Xemu puts them (per the
+; Xemu author). PLATFORM_FLAGS bit5 = 1 on real HW, 0 under Xemu; detect_platform
+; sets sprite_x_fix from it so the pointer sprite lands on the same logical pixel
+; on both - the click hit-testing uses mouse_x (unshifted), so without this the
+; visible pointer is 16px left of where clicks register (mega-simcity pattern).
+PLATFORM_FLAGS          = $D60F
+PLATFORM_REAL_HW_BIT    = $20
+SPRITE_X_HW_FIX         = 16
 
 ;=======================================================================================
 ; BASIC stub : SYS 8210 ($2012)
@@ -246,6 +262,11 @@ main:
         jsr assets_boot_load
         sei
         jsr enable_40mhz
+        ; detect_platform temporarily disabled: the $D60F real-HW probe reads as
+        ; real hardware in a context where it shouldn't, applying the +16 sprite
+        ; shift on the wrong platform. sprite_x_fix stays 0 (baseline) until the
+        ; detection is confirmed against the actual hardware.
+        ; jsr detect_platform           ; sprite_x_fix: real HW vs Xemu (post-unlock)
 
         ; Bring up the 320x200 256-colour bitmap canvas (clears to colour 0).
         lda #MODE_BITMAP40
@@ -253,7 +274,7 @@ main:
         jsr restore_default_palette     ; standard 16 colours visible as 0..15
         jsr canvas_mode_init            ; active canvas mode descriptor = Lo-Res FCM8
 
-        lda #$00
+        lda #UI_BLACK
         sta BORDERCOL
         sta BACKCOL
 
@@ -346,13 +367,28 @@ _ml_tool:
         jsr tool_handle
         jmp main_loop
 
+; TODO (real hardware): on Quit the charset still comes up pointed at the wrong
+; location on a real MEGA65 (fine under Xemu). restore_default_screen sets CHARPTR
+; to $02D000 and runs CINT with $01=$37, and the warm reboot below should re-init
+; it, but the font is still garbled on HW. Likely the C65/MEGA65 default charset
+; isn't at $02D000 on real HW, or CINT/the reset needs additional VIC-IV charset
+; state restored first. Revisit: confirm the firmware default CHARPTR and whether
+; a hypervisor-level reset ($D67E.. / proper trap) is needed instead of JMP($FFFC).
 app_exit:
+        sei
         lda #0
-        sta SPRITE_ENABLE
-        jsr KERNAL_CLRCHN
-        jsr restore_default_screen
-        cli
-        rts
+        sta SPRITE_ENABLE               ; drop the pointer sprite
+        jsr KERNAL_CLRCHN               ; reset KERNAL I/O channels
+        lda #$37                        ; map BASIC ROM + KERNAL + I/O back in
+        sta $01                         ; BEFORE the screen reinit: restore_default_
+        cli                             ; screen calls CINT, which needs the full
+        jsr restore_default_screen      ; KERNAL ROM mapped to rebuild the charset
+        ; The VIC-IV is now back in text mode with the banking sane, so the warm
+        ; reboot starts from a clean state (the bare reset alone left the charset
+        ; garbled). The reboot is what restores the firmware DEFAULT palette - our
+        ; restore_default_palette loads the DPaint ramp (colour 6 = red), so just
+        ; returning to BASIC would leave a red border/background.
+        jmp (CPU_RESET_VECTOR)
 
 ;---------------------------------------------------------------------------------------
 ; enable_40mhz - full 40MHz mode

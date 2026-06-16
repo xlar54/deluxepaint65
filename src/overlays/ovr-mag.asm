@@ -175,7 +175,7 @@ mag_divider:
         sta rect_w+1
         lda #(SCREEN_H-CANVAS_Y0)
         sta rect_h
-        lda #4                  ; white divider
+        lda #UI_WHITE           ; white divider
         sta rect_col
         lda #0
         sta rect_grad
@@ -228,7 +228,7 @@ _mp_nores:
         sta rect_w+1
         lda mag_viewh
         sta rect_h
-        lda #4                  ; white pick rectangle
+        lda #UI_WHITE           ; white pick rectangle
         sta rect_col
         lda #0
         sta rect_grad
