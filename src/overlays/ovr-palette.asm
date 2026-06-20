@@ -56,6 +56,9 @@ PALREQ_OK_X     = PALREQ_X + PALREQ_W - 52
 PALREQ_OK_Y     = PALREQ_Y + PALREQ_H - 20
 PALREQ_OK_W     = 38
 PALREQ_OK_H     = 12
+PALREQ_DEF_W    = 44
+PALREQ_DEF_X    = PALREQ_OK_X - PALREQ_DEF_W - 8
+PALREQ_DEF_Y    = PALREQ_OK_Y
 
 PAL_TEXT .macro str, x, y
         lda #<\str
@@ -191,6 +194,8 @@ pr_mouse_click:
 
         #PAL_HIT PALREQ_OK_X, PALREQ_OK_Y, PALREQ_OK_W, PALREQ_OK_H
         bcs pr_close
+        #PAL_HIT PALREQ_DEF_X, PALREQ_DEF_Y, PALREQ_DEF_W, PALREQ_OK_H
+        bcs pr_do_default
         #PAL_HIT PALREQ_PREV_X, PALREQ_PAGE_Y, PALREQ_BTN_W, PALREQ_BTN_H
         bcs pr_page_prev
         #PAL_HIT PALREQ_NEXT_X, PALREQ_PAGE_Y, PALREQ_BTN_W, PALREQ_BTN_H
@@ -204,6 +209,14 @@ pr_mouse_click:
         sta pr_drag_active
         bra pr_set_component
         bra pr_loop
+
+pr_do_default:
+        jsr restore_default_palette     ; resident: ramped default + UI colours
+        jsr pr_load_rgb                 ; reload the selected colour into the sliders
+        jsr ui_colorind
+        jsr ui_palette
+        jsr pr_draw_all_dynamic
+        jmp pr_loop
 
 pr_page_prev:
         lda palette_page
@@ -313,6 +326,8 @@ pr_draw_dialog:
         #PAL_TEXT pr_next, PALREQ_NEXT_X + 5, PALREQ_PAGE_Y + 2
         #PAL_BOX PALREQ_OK_X, PALREQ_OK_Y, PALREQ_OK_W, PALREQ_OK_H, BTN_FACE
         #PAL_TEXT pr_ok, PALREQ_OK_X + 10, PALREQ_OK_Y + 2
+        #PAL_BOX PALREQ_DEF_X, PALREQ_DEF_Y, PALREQ_DEF_W, PALREQ_OK_H, BTN_FACE
+        #PAL_TEXT pr_def, PALREQ_DEF_X + 2, PALREQ_DEF_Y + 2
 
         ; static slider wells
         #PAL_BOX PALREQ_SLIDER_X - 1, PALREQ_R_Y - 1, PALREQ_SLIDER_W + 2, PALREQ_SLIDER_H + 2, BTN_FACE
@@ -572,25 +587,36 @@ prdos_col:
         rts
 
 pr_draw_value:
+        sty pr_value_y
+        ; format A (0..15) as decimal into pr_hexbuf
+        cmp #10
+        bcc _pdv_ones
+        pha                     ; 10..15 -> "1" + ones
+        lda #$31                ; '1'
         sta pr_hexbuf
-        tya
-        pha
-        lda pr_hexbuf
-        and #$0F
-        tax
-        lda pr_hexchars,x
+        pla
+        sec
+        sbc #10
+        clc
+        adc #$30
+        sta pr_hexbuf+1
+        lda #0
+        sta pr_hexbuf+2
+        bra _pdv_box
+_pdv_ones:
+        clc
+        adc #$30
         sta pr_hexbuf
         lda #0
         sta pr_hexbuf+1
-        pla
-        sta pr_value_y
+_pdv_box:
         lda #<PALREQ_VALUE_X
         sta modal_x
         lda #>PALREQ_VALUE_X
         sta modal_x+1
         lda pr_value_y
         sta modal_y
-        lda #8
+        lda #16                 ; two digits fit a 16px box
         sta modal_w
         lda #0
         sta modal_w+1
@@ -823,6 +849,7 @@ pr_blue:     .text "B", 0
 pr_prev:     .text "<", 0
 pr_next:     .text ">", 0
 pr_ok:       .text "Ok", 0
+pr_def:      .text "Reset", 0
 pr_idx:      .text "Idx", 0
 pr_hexchars: .text "0123456789ABCDEF"
 pr_hexbuf:   .byte 0,0,0
