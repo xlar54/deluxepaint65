@@ -289,6 +289,14 @@ _otxb_done:
 ; renderer was evicted). The carry input (clear=outline / set=filled) passes
 ; through untouched - nothing here disturbs it. Missing asset degrades to the
 ; unrotated ellipse.
+ellipse_angle_op:
+        lda asset_ovr_shape_ready
+        beq _eao_done
+        jsr ovr_shape_dma
+        jmp OVR_WINDOW_ADDR+3
+_eao_done:
+        rts
+
 draw_ellipse_rotated:
         lda asset_ovr_shape_ready
         beq _der_fallback
