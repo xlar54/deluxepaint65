@@ -91,6 +91,7 @@ FILE_DIR_ENTRY_LEN   = FILE_DIR_NAME_MAX + 1
 ;---------------------------------------------------------------------------------------
 cur_fg:         .byte 4         ; foreground colour (left button)
 cur_bg:         .byte 0         ; background colour (right button)
+palette_page:   .byte 0         ; toolbox palette page: 0..3, 64 colour slots each
 cur_tool:       .byte 0         ; current drawing tool (TOOL_*)
 brush_index:    .byte 0         ; built-in brush strip selection, 0..9
 brush_shape:    .byte 0         ; BRUSH_* shape class

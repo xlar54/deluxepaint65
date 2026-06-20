@@ -43,6 +43,7 @@ CMD_MODE_BLEND  = 15
 CMD_MODE_SMOOTH = 16
 CMD_MODE_MIX    = 17
 CMD_SPARE       = 18
+CMD_PALETTE     = 19
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -439,8 +440,12 @@ _md_chk_flip:
         jmp menu_set_title_status
 _md_chk_spare:
         cmp #CMD_SPARE
-        bne _md_chk_notimpl
+        bne _md_chk_palette
         jmp ovr_spare_invoke
+_md_chk_palette:
+        cmp #CMD_PALETTE
+        bne _md_chk_notimpl
+        jmp ovr_palette_invoke
 _md_chk_notimpl:
         cmp #CMD_NOTIMPL
         bne _md_chk_matte

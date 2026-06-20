@@ -56,10 +56,9 @@ ovr_about_main:
         jsr modal_bevel_box
 
         #ABOUT_TEXT about_title, ABOUT_X + 10, ABOUT_Y + 8
-        #ABOUT_TEXT about_version, ABOUT_X + 10, ABOUT_Y + 22
+        #ABOUT_TEXT about_build_str, ABOUT_X + 10, ABOUT_Y + 22
         #ABOUT_TEXT about_created, ABOUT_X + 10, ABOUT_Y + 32
         #ABOUT_TEXT about_after, ABOUT_X + 10, ABOUT_Y + 42
-        #ABOUT_TEXT about_copyright, ABOUT_X + 10, ABOUT_Y + 52
 
         #ABOUT_TEXT about_memory, ABOUT_X + 10, ABOUT_Y + 68
         #ABOUT_TEXT about_resident, ABOUT_X + 10, ABOUT_Y + 80
@@ -210,11 +209,11 @@ _ahd_dec:
 ;---------------------------------------------------------------------------------------
 ; Strings
 ;---------------------------------------------------------------------------------------
-about_title:     .text "About DeluxePaint65", 0
-about_version:   .text "Version M1", 0
-about_created:   .text "MEGA65 adaptation", 0
-about_after:     .text "after Deluxe Paint IV", 0
-about_copyright: .text "(c) 2026 DeluxePaint65 project", 0
+about_title:     .text "About DeluxePaint 65", 0
+about_created:   .text "MEGA65 Adaptation", 0
+about_after:     .text "Based On DeluxePaint IV By EA", 0
+; about_build_str is generated each build by genbuild.ps1 -> target/buildstamp.asm
+        .include "../../target/buildstamp.asm"
 about_memory:    .text "Memory        Chip     Attic", 0
 about_resident:  .text "Resident free:", 0
 about_canvas:    .text "Canvas page:   64000", 0

@@ -91,6 +91,8 @@ ui_font_punct:
         .byte $03,$06,$0C,$18,$30,$60,$C0,$00   ; slash
         .byte $00,$00,$00,$7E,$00,$00,$00,$00   ; hyphen
         .byte $1C,$36,$36,$1C,$00,$00,$00,$00   ; degree
+        .byte $06,$0C,$18,$30,$18,$0C,$06,$00   ; less-than
+        .byte $60,$30,$18,$0C,$18,$30,$60,$00   ; greater-than
 
 ;=======================================================================================
 ; Toolbar pictographs (10x8, 2 bytes/row: left = cols 0..7 bit7-first, right = cols

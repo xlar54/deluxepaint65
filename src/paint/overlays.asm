@@ -397,6 +397,31 @@ _oii_done:
         rts
 
 ;---------------------------------------------------------------------------------------
+; ovr_palette_invoke - open Color>Palette if the asset loaded.
+;---------------------------------------------------------------------------------------
+ovr_palette_invoke:
+        lda asset_ovr_palette_ready
+        beq _opi_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_PALETTE_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_PALETTE_ADDR
+        .byte ATTIC_OVR_PALETTE_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_opi_done:
+        rts
+
+;---------------------------------------------------------------------------------------
 ; ovr_menu_invoke - open the pull-down menu overlay. mu_idx = menu index (set by
 ; menu_bar_click before calling). Returns A = chosen CMD_* id (CMD_NONE if the
 ; asset is missing or the menu was dismissed).

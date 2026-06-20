@@ -169,6 +169,10 @@ _udg8_punct_check:
         beq _udg8_hyphen
         cmp #$2A
         beq _udg8_degree
+        cmp #$3C
+        beq _udg8_less
+        cmp #$3E
+        beq _udg8_greater
         bra _udg8_draw
 _udg8_comma:
         lda #0
@@ -190,6 +194,12 @@ _udg8_hyphen:
         bra _udg8_set_punct
 _udg8_degree:
         lda #6
+        bra _udg8_set_punct
+_udg8_less:
+        lda #7
+        bra _udg8_set_punct
+_udg8_greater:
+        lda #8
 _udg8_set_punct:
         jsr ui_font_set_punct
 
@@ -1075,13 +1085,21 @@ ui_buttons:
         jmp ui_draw_action_icon
 
 ;---------------------------------------------------------------------------------------
-; ui_palette - 64 swatches, 4 cols x 16 rows
+; ui_palette - 64 swatches, 4 cols x 16 rows, paging through the 256-colour set
 ;---------------------------------------------------------------------------------------
 ui_palette:
         lda tools_hidden        ; toolbox hidden: nothing to draw
         beq +
         rts
 +
+        lda palette_page
+        asl
+        asl
+        asl
+        asl
+        asl
+        asl
+        sta ui_pal_base
         ldx #0
 _up:    stx up_i
         ; x = PAL_X + (i & 3) * PAL_SW_W
@@ -1116,6 +1134,8 @@ _up_xset:
         lda #PAL_SW_H
         sta rect_h
         lda up_i                ; colour = index
+        clc
+        adc ui_pal_base
         sta rect_col
         lda #0
         sta rect_grad
@@ -1125,7 +1145,74 @@ _up_xset:
         inx
         cpx #PAL_COUNT
         bne _up
-        rts
+        jmp ui_palette_nav
+
+ui_palette_nav:
+        lda #<PAL_PREV_X
+        sta modal_x
+        lda #>PAL_PREV_X
+        sta modal_x+1
+        lda #PAL_NAV_Y
+        sta modal_y
+        lda #<PAL_NAV_W
+        sta modal_w
+        lda #>PAL_NAV_W
+        sta modal_w+1
+        lda #PAL_NAV_H
+        sta modal_h
+        lda #BTN_FACE
+        sta modal_face_col
+        lda #BTN_LIGHT
+        sta modal_light_col
+        lda #BTN_DARK
+        sta modal_dark_col
+        jsr modal_bevel_box
+        lda #<pal_prev_s
+        sta $FA
+        lda #>pal_prev_s
+        sta $FB
+        lda #<(PAL_PREV_X+2)
+        sta ui_txt_x
+        lda #>(PAL_PREV_X+2)
+        sta ui_txt_x+1
+        lda #(PAL_NAV_Y+1)
+        sta ui_txt_y
+        lda #ICON_COL
+        sta ui_txt_col
+        jsr ui_draw_text_zp
+
+        lda #<PAL_NEXT_X
+        sta modal_x
+        lda #>PAL_NEXT_X
+        sta modal_x+1
+        lda #PAL_NAV_Y
+        sta modal_y
+        lda #<PAL_NAV_W
+        sta modal_w
+        lda #>PAL_NAV_W
+        sta modal_w+1
+        lda #PAL_NAV_H
+        sta modal_h
+        lda #BTN_FACE
+        sta modal_face_col
+        lda #BTN_LIGHT
+        sta modal_light_col
+        lda #BTN_DARK
+        sta modal_dark_col
+        jsr modal_bevel_box
+        lda #<pal_next_s
+        sta $FA
+        lda #>pal_next_s
+        sta $FB
+        lda #<(PAL_NEXT_X+2)
+        sta ui_txt_x
+        lda #>(PAL_NEXT_X+2)
+        sta ui_txt_x+1
+        lda #(PAL_NAV_Y+1)
+        sta ui_txt_y
+        lda #ICON_COL
+        sta ui_txt_col
+        jmp ui_draw_text_zp
 
 ;---------------------------------------------------------------------------------------
 ; ui_clear_canvas - fill the page (left of toolbar) with the background colour
@@ -1316,7 +1403,7 @@ _ucih_no:
         clc
         rts
 
-; Carry set if the mouse is over a palette swatch; A = palette index 0..63.
+; Carry set if the mouse is over a palette swatch; A = actual palette index.
 ui_palette_hit:
         lda mouse_y
         cmp #PAL_Y
@@ -1363,11 +1450,78 @@ _uph_col:
         adc uhc_tmp
         cmp #PAL_COUNT
         bcs _uph_no
+        sta uhc_tmp
+        lda palette_page
+        asl
+        asl
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc uhc_tmp
+        cmp #$FF
+        beq _uph_no
+        cmp #UI_RESERVED_FIRST
+        bcc _uph_yes
+        cmp #UI_RESERVED_REMAP
+        bcc _uph_no
+_uph_yes:
         sec
         rts
 _uph_no:
         clc
         rts
+
+; Carry set if the mouse is over a palette page button; A=0 prev, A=1 next.
+ui_palette_page_hit:
+        lda mouse_y
+        cmp #PAL_NAV_Y
+        bcc _upph_no
+        cmp #(PAL_NAV_Y + PAL_NAV_H)
+        bcs _upph_no
+        lda mouse_x+1
+        cmp #>PAL_PREV_X
+        bne _upph_no
+        lda mouse_x
+        cmp #<PAL_PREV_X
+        bcc _upph_no
+        cmp #<(PAL_PREV_X + PAL_NAV_W)
+        bcs _upph_next
+        lda #0
+        sec
+        rts
+_upph_next:
+        cmp #<PAL_NEXT_X
+        bcc _upph_no
+        cmp #<(PAL_NEXT_X + PAL_NAV_W)
+        bcs _upph_no
+        lda #1
+        sec
+        rts
+_upph_no:
+        clc
+        rts
+
+ui_palette_page_apply:
+        bne _uppa_next
+        lda palette_page
+        beq _uppa_wrap_last
+        dec palette_page
+        bra _uppa_draw
+_uppa_wrap_last:
+        lda #3
+        sta palette_page
+        bra _uppa_draw
+_uppa_next:
+        inc palette_page
+        lda palette_page
+        cmp #4
+        bcc _uppa_draw
+        lda #0
+        sta palette_page
+_uppa_draw:
+        jmp ui_palette
 
 ;=======================================================================================
 ; ui_handle_click - route a click in the toolbar (x >= TOOLBOX_X)
@@ -1529,6 +1683,11 @@ _uhc_pal:
         bcc _uhc_pal_swatches
         jmp ui_colorpick_enter
 _uhc_pal_swatches:
+        jsr ui_palette_page_hit
+        bcc _uhc_pal_grid
+        jsr ui_palette_page_apply
+        rts
+_uhc_pal_grid:
         ; --- palette ---
         jsr ui_palette_hit
         bcc _uhc_done
@@ -1829,6 +1988,11 @@ _uhr_pal:
         bcc _uhr_pal_swatches
         jmp ui_colorpick_enter
 _uhr_pal_swatches:
+        jsr ui_palette_page_hit
+        bcc _uhr_pal_grid
+        jsr ui_palette_page_apply
+        rts
+_uhr_pal_grid:
         jsr ui_palette_hit
         bcc _uhr_done
         sta uhc_tmp
@@ -1842,6 +2006,9 @@ _uhr_pal_swatches:
 ; Strings + icon data + scratch
 ;---------------------------------------------------------------------------------------
 ; (brush bank bitmap moved to the Attic uifont asset: UI_FONT_BRUSHBANK_OFF)
+
+pal_prev_s: .text "<", 0
+pal_next_s: .text ">", 0
 
 ; Brush order: pixel, plus, circle, large circle, large/medium/small/2x2 squares, 3 dots, 4 dots.
 brush_pick_shape:
@@ -1873,6 +2040,7 @@ ui_font_char: .byte 0
 ui_font_row:  .byte 0
 ui_font_col:  .byte 0
 ui_font_bits: .byte 0
+ui_pal_base: .byte 0
 ut_id:     .byte 0
 ut_cx:     .word 0
 ut_cy:     .byte 0
