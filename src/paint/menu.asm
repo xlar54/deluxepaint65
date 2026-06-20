@@ -42,6 +42,7 @@ CMD_RANGES      = 14
 CMD_MODE_BLEND  = 15
 CMD_MODE_SMOOTH = 16
 CMD_MODE_MIX    = 17
+CMD_SPARE       = 18
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -259,6 +260,35 @@ menu_shortcut_update:
         beq _msu_bar            ; menu-only - the original gave it no key)
         cmp #$FA                ; F10 = Toolbox & Menu Bar on/off (the MEGA65 has
         beq _msu_panels         ; no separate Shift-F10; F10 already hides all)
+        cmp #$4A                ; 'J' = Picture>Spare>Swap ("jump" to the spare page)
+        beq _msu_swap
+        cmp #$6A                ; 'j'
+        beq _msu_swap
+        cmp #$0A                ; Ctrl-J = Copy to Spare
+        beq _msu_copyspare
+        rts
+
+_msu_swap:
+        lda cur_tool            ; while typing text, 'j' is a character, not a swap
+        cmp #TOOL_TEXT
+        bne _msu_swap_go
+        lda tx_active
+        bne _msu_key_rts
+_msu_swap_go:
+        lda #0
+        sta KEY_ASCII
+        jmp spare_swap
+_msu_copyspare:
+        lda cur_tool
+        cmp #TOOL_TEXT
+        bne _msu_copyspare_go
+        lda tx_active
+        bne _msu_key_rts
+_msu_copyspare_go:
+        lda #0
+        sta KEY_ASCII
+        jmp spare_copy_to_spare
+_msu_key_rts:
         rts
 _msu_bar:
         lda #0
@@ -399,7 +429,7 @@ _md_delete_fail:
         jmp menu_set_title_status
 _md_chk_flip:
         cmp #CMD_FLIP
-        bne _md_chk_notimpl
+        bne _md_chk_spare
         jsr ovr_flip_invoke
         lda flip_req_result
         cmp #FLIP_REQ_RESULT_OK
@@ -407,6 +437,10 @@ _md_chk_flip:
         lda #<s_picture_flipped
         ldx #>s_picture_flipped
         jmp menu_set_title_status
+_md_chk_spare:
+        cmp #CMD_SPARE
+        bne _md_chk_notimpl
+        jmp ovr_spare_invoke
 _md_chk_notimpl:
         cmp #CMD_NOTIMPL
         bne _md_chk_matte

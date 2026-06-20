@@ -170,6 +170,28 @@ _ofli_done:
 ;---------------------------------------------------------------------------------------
 ; ovr_notimpl_invoke - modal placeholder for menu commands not wired yet.
 ;---------------------------------------------------------------------------------------
+ovr_spare_invoke:
+        lda asset_ovr_spare_ready
+        beq _ospi_done
+
+        lda #$00
+        sta $D707
+        .byte $80, ATTIC_OVR_SPARE_MB
+        .byte $81, $00
+        .byte $00
+        .byte $00
+        .word OVR_WINDOW_SIZE
+        .word ATTIC_OVR_SPARE_ADDR
+        .byte ATTIC_OVR_SPARE_BANK
+        .word OVR_WINDOW_ADDR
+        .byte $00
+        .byte $00
+        .word $0000
+
+        jmp OVR_WINDOW_ADDR
+_ospi_done:
+        rts
+
 ovr_notimpl_invoke:
         lda asset_ovr_notimpl_ready
         beq _oni_done

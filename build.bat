@@ -19,6 +19,7 @@ if exist target\ovr-spacing del /q target\ovr-spacing
 if exist target\ovr-symmetry del /q target\ovr-symmetry
 if exist target\ovr-text del /q target\ovr-text
 if exist target\ovr-shape del /q target\ovr-shape
+if exist target\ovr-spare del /q target\ovr-spare
 if exist target\ovr-iff del /q target\ovr-iff
 if exist target\ovr-menu del /q target\ovr-menu
 if exist target\ovr-mag del /q target\ovr-mag
@@ -61,6 +62,8 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-text.asm -l target\ovr-text.lbl -L target\ovr-text.lst -o target\ovr-text
 64tass.exe --cbm-prg -a src\overlays\ovr-shape.asm -l target\ovr-shape.lbl -L target\ovr-shape.lst -o target\ovr-shape
 if errorlevel 1 exit /b 1
+64tass.exe --cbm-prg -a src\overlays\ovr-spare.asm -l target\ovr-spare.lbl -L target\ovr-spare.lst -o target\ovr-spare
+if errorlevel 1 exit /b 1
 
 64tass.exe --cbm-prg -a src\overlays\ovr-menu.asm -l target\ovr-menu.lbl -L target\ovr-menu.lst -o target\ovr-menu
 if errorlevel 1 exit /b 1
@@ -83,7 +86,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-iff ovr-iff -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-spare ovr-spare -write ovr-iff ovr-iff -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
 if errorlevel 1 (
     popd
     exit /b 1

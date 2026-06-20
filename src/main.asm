@@ -189,6 +189,10 @@ ATTIC_OVR_SHAPE_MB      = $80
 ATTIC_OVR_SHAPE_BANK    = $04
 ATTIC_OVR_SHAPE_ADDR    = $E000
 ATTIC_OVR_SHAPE_PHYS    = $804E000
+ATTIC_OVR_SPARE_MB      = $80
+ATTIC_OVR_SPARE_BANK    = $04
+ATTIC_OVR_SPARE_ADDR    = $F000
+ATTIC_OVR_SPARE_PHYS    = $804F000
 ATTIC_OVR_IFF_MB        = $80
 ATTIC_OVR_IFF_BANK      = $07
 ATTIC_OVR_IFF_ADDR      = $0000
@@ -201,6 +205,10 @@ ATTIC_PANEL_MB          = $80
 ATTIC_PANEL_BANK        = $06
 ATTIC_PANEL_BAR_ADDR    = $0000         ; page strip under the title bar (2560B)
 ATTIC_PANEL_TOOLS_ADDR  = $0A00         ; page strips under the toolbox (24x192B)
+ATTIC_SPARE_MB          = $80           ; Picture>Spare: the second 320x200 page
+ATTIC_SPARE_BANK        = $08
+ATTIC_SPARE_ADDR        = $0000
+ATTIC_SPARE_PHYS        = $8080000
 
 ; Screen modes (graphics library)
 MODE_BASIC      = 0
@@ -444,6 +452,7 @@ _wr_wait:
         .include "paint/ui.asm"
         .include "paint/menu.asm"
         .include "paint/panels.asm"
+        .include "paint/spare.asm"
 
 ;=======================================================================================
 ; Graphics library (canvas engine)

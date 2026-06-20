@@ -104,7 +104,7 @@ items_picture:
         .byte <s_delete, >s_delete, CMD_DELETE
         .byte <s_print, >s_print, CMD_NOTIMPL
         .byte <s_flip, >s_flip, CMD_FLIP
-        .byte <s_spare, >s_spare, CMD_NOTIMPL
+        .byte <s_spare, >s_spare, CMD_SPARE
         .byte <s_page_size, >s_page_size, CMD_NOTIMPL
         .byte <s_show_page, >s_show_page, CMD_NOTIMPL
         .byte <s_screen_fmt, >s_screen_fmt, CMD_NOTIMPL
