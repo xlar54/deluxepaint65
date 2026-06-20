@@ -282,11 +282,11 @@ main:
         jsr assets_boot_load
         sei
         jsr enable_40mhz
-        ; detect_platform temporarily disabled: the $D60F real-HW probe reads as
-        ; real hardware in a context where it shouldn't, applying the +16 sprite
-        ; shift on the wrong platform. sprite_x_fix stays 0 (baseline) until the
-        ; detection is confirmed against the actual hardware.
-        ; jsr detect_platform           ; sprite_x_fix: real HW vs Xemu (post-unlock)
+        jsr detect_platform             ; sprite_x_fix: +16 on real HW so the pointer
+                                        ; reaches the right edge (real-HW sprites render
+                                        ; ~16px left of Xemu). $D60F bit5 probe, exactly
+                                        ; the mega-simcity method. Must follow the
+                                        ; enable_40mhz VIC-IV I/O unlock.
 
         ; Bring up the 320x200 256-colour bitmap canvas (clears to colour 0).
         lda #MODE_BITMAP40
