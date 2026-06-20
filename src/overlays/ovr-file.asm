@@ -277,8 +277,6 @@ file_execute_action:
         lda file_req_mode
         cmp #FILE_REQ_MODE_SAVE
         bne file_exec_delete_check
-        jsr picture_save_visible
-        bcs file_exec_done
         lda #FILE_REQ_RESULT_OK
         sta file_req_result
         rts
@@ -293,8 +291,6 @@ file_exec_delete_check:
         rts
 
 file_exec_load:
-        jsr picture_load_visible
-        bcs file_exec_done
         lda #FILE_REQ_RESULT_OK
         sta file_req_result
 file_exec_done:
@@ -867,12 +863,12 @@ file_cancel:      .text "Cancel", 0
 file_drive_label: .text "Drive", 0
 file_pattern:     .text "Pattern", 0
 file_file:        .text "File", 0
-file_pattern_val: .text ".pic + .pal", 0
+file_pattern_val: .text ".iff", 0
 file_drive8:      .text "8", 0
 file_drive9:      .text "9", 0
 file_drive10:     .text "10", 0
 file_drive11:     .text "11", 0
-file_dir_empty:   .text "no .pic files", 0
+file_dir_empty:   .text "no .iff files", 0
 file_dir_error:   .text "directory error", 0
 file_status_load: .text "select or type file", 0
 file_status_save: .text "type file name", 0

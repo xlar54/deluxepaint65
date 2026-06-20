@@ -42,8 +42,6 @@ CMD_RANGES      = 14
 CMD_MODE_BLEND  = 15
 CMD_MODE_SMOOTH = 16
 CMD_MODE_MIX    = 17
-CMD_EXPORT_IFF  = 18
-CMD_IMPORT_IFF  = 19
 
 MU_REC          = $F8           ; ZP pointer to the current item record (free: PTR=$FC, font=$F4, str=$FA)
 
@@ -83,13 +81,9 @@ s_mix:          .text "Mix", 0
 s_file_saved:   .text "Saved", 0
 s_file_loaded:  .text "Loaded", 0
 s_file_deleted: .text "Deleted", 0
-s_file_imported: .text "IFF imported", 0
-s_file_exported: .text "IFF exported", 0
 s_file_save_failed: .text "Save failed", 0
 s_file_load_failed: .text "Load failed", 0
 s_file_delete_failed: .text "Delete failed", 0
-s_file_import_failed: .text "Import failed", 0
-s_file_export_failed: .text "Export failed", 0
 s_picture_flipped: .text "Flipped", 0
 
 ;=======================================================================================
@@ -354,6 +348,10 @@ _md_chk_load:
         beq _md_done
         cmp #FILE_REQ_RESULT_OK
         bne _md_load_fail
+        jsr ovr_iff_invoke
+        lda file_req_result
+        cmp #FILE_REQ_RESULT_OK
+        bne _md_load_fail
         lda #<s_file_loaded
         ldx #>s_file_loaded
         jmp menu_set_title_status
@@ -363,12 +361,16 @@ _md_load_fail:
         jmp menu_set_title_status
 _md_chk_save:
         cmp #CMD_SAVE
-        bne _md_chk_import_iff
+        bne _md_chk_delete
         lda #FILE_REQ_MODE_SAVE
         sta file_req_mode
         jsr ovr_file_invoke
         lda file_req_result
         beq _md_done
+        cmp #FILE_REQ_RESULT_OK
+        bne _md_save_fail
+        jsr ovr_iff_invoke
+        lda file_req_result
         cmp #FILE_REQ_RESULT_OK
         bne _md_save_fail
         lda #<s_file_saved
@@ -377,40 +379,6 @@ _md_chk_save:
 _md_save_fail:
         lda #<s_file_save_failed
         ldx #>s_file_save_failed
-        jmp menu_set_title_status
-_md_chk_import_iff:
-        cmp #CMD_IMPORT_IFF
-        bne _md_chk_export_iff
-        lda #FILE_REQ_MODE_LOAD
-        sta file_req_mode
-        jsr ovr_iff_invoke
-        lda file_req_result
-        beq _md_done
-        cmp #FILE_REQ_RESULT_OK
-        bne _md_import_fail
-        lda #<s_file_imported
-        ldx #>s_file_imported
-        jmp menu_set_title_status
-_md_import_fail:
-        lda #<s_file_import_failed
-        ldx #>s_file_import_failed
-        jmp menu_set_title_status
-_md_chk_export_iff:
-        cmp #CMD_EXPORT_IFF
-        bne _md_chk_delete
-        lda #FILE_REQ_MODE_SAVE
-        sta file_req_mode
-        jsr ovr_iff_invoke
-        lda file_req_result
-        beq _md_done
-        cmp #FILE_REQ_RESULT_OK
-        bne _md_export_fail
-        lda #<s_file_exported
-        ldx #>s_file_exported
-        jmp menu_set_title_status
-_md_export_fail:
-        lda #<s_file_export_failed
-        ldx #>s_file_export_failed
         jmp menu_set_title_status
 _md_chk_delete:
         cmp #CMD_DELETE

@@ -1,5 +1,5 @@
 ;=======================================================================================
-; Import/Export IFF Picture requester/worker.
+; IFF Picture load/save worker.
 ;
 ; Writes and reads a MEGA65 LOADIFF-compatible 320x200x8 IFF-ILBM file:
 ;   FORM ILBM
@@ -7,40 +7,14 @@
 ;     CMAP 256 RGB entries from VIC-IV palette RAM
 ;     BODY planar rows, literal ByteRun1 packets
 ;
-; This overlay is 8KB: it owns $A000-$BFFF while active.
+; Invoked after the normal Load/Save requester has selected file_name_buf and
+; file_req_drive. This overlay performs the actual IFF disk I/O.
 ;=======================================================================================
 
         .cpu "45gs02"
         .include "../../target/main.lbl"
 
         * = OVR_WINDOW_ADDR
-
-IFF_DLG_X          = 46
-IFF_DLG_Y          = 58
-IFF_W          = 228
-IFF_H          = 94
-
-IFF_LABEL_X    = IFF_DLG_X + 14
-IFF_FIELD_X    = IFF_DLG_X + 72
-IFF_FIELD_W    = 118            ; ~10% shorter so the ".iff" suffix isn't clipped
-IFF_FIELD_H    = 10
-IFF_FILE_Y     = IFF_DLG_Y + 30
-IFF_DRIVE_X    = IFF_DLG_X + 72
-IFF_DRIVE_Y    = IFF_DLG_Y + 47
-IFF_DBTN_W     = 24
-IFF_DBTN_H     = 12
-IFF_STATUS_X   = IFF_DLG_X + 14
-IFF_STATUS_Y   = IFF_DLG_Y + 64
-IFF_STATUS_W   = 198
-IFF_STATUS_H   = 10
-IFF_ACTION_X   = IFF_DLG_X + 14
-IFF_ACTION_Y   = IFF_DLG_Y + 78
-IFF_ACTION_W   = 58
-IFF_ACTION_H   = 12
-IFF_CANCEL_X   = IFF_DLG_X + 154
-IFF_CANCEL_Y   = IFF_ACTION_Y
-IFF_CANCEL_W   = 58
-IFF_CANCEL_H   = 12
 
 ; Literal ByteRun1 packet per 40-byte plane row: control 39 then 40 bytes.
 IFF_BODY_SIZE0 = $40           ; 41 * 8 * 200 = $00010040
@@ -52,78 +26,6 @@ IFF_FORM_SIZE1 = $03
 IFF_FORM_SIZE2 = $01
 IFF_FORM_SIZE3 = $00
 
-IFF_TEXT .macro str, x, y
-        lda #<\str
-        sta $FA
-        lda #>\str
-        sta $FB
-        lda #<(\x)
-        sta modal_text_x
-        lda #>(\x)
-        sta modal_text_x+1
-        lda #\y
-        sta modal_text_y
-        lda #0
-        sta modal_text_col
-        jsr modal_draw_text_zp
-.endmacro
-
-IFF_RECT .macro x, y, w, h, col
-        lda #<(\x)
-        sta modal_x
-        lda #>(\x)
-        sta modal_x+1
-        lda #\y
-        sta modal_y
-        lda #<(\w)
-        sta modal_w
-        lda #>(\w)
-        sta modal_w+1
-        lda #\h
-        sta modal_h
-        lda #\col
-        sta modal_col
-        jsr modal_rect
-.endmacro
-
-IFF_BOX .macro x, y, w, h, face
-        lda #<(\x)
-        sta modal_x
-        lda #>(\x)
-        sta modal_x+1
-        lda #\y
-        sta modal_y
-        lda #<(\w)
-        sta modal_w
-        lda #>(\w)
-        sta modal_w+1
-        lda #\h
-        sta modal_h
-        lda #\face
-        sta modal_face_col
-        lda #BTN_LIGHT
-        sta modal_light_col
-        lda #0
-        sta modal_dark_col
-        jsr modal_bevel_box
-.endmacro
-
-IFF_HIT .macro x, y, w, h
-        lda #<(\x)
-        sta iff_hit_x
-        lda #>(\x)
-        sta iff_hit_x+1
-        lda #\y
-        sta iff_hit_y
-        lda #<(\w)
-        sta iff_hit_w
-        lda #>(\w)
-        sta iff_hit_w+1
-        lda #\h
-        sta iff_hit_h
-        jsr iff_hit_box
-.endmacro
-
 IFF_PUT .macro value
         lda #\value
         jsr iff_emit_byte
@@ -133,455 +35,22 @@ IFF_PUT .macro value
 ; Entry
 ;---------------------------------------------------------------------------------------
 ovr_iff_main:
-        lda #0
-        sta clip_enable
-        sta file_req_result
-        sta iff_confirm
-        ; Load mode starts with an empty filename (the user types/picks what to
-        ; import); Save mode keeps the current name as the export default.
-        lda file_req_mode
-        cmp #FILE_REQ_MODE_LOAD
-        bne _oim_keepname
-        lda #0
-        sta file_name_len
-        sta file_name_buf
-_oim_keepname:
-        jsr iff_status_default
-        jsr iff_set_outer
-        jsr modal_save_under
-        jsr iff_draw_dialog
-
-iff_loop:
-        jsr mouse_poll
-        jsr pointer_position
-        jsr wait_raster
-
-        lda KEY_ASCII
-        beq iff_mouse
-        sta iff_key
-        lda #0
-        sta KEY_ASCII
-        lda iff_key
-        cmp #$1B                ; ESC
-        beq iff_close_key
-        cmp #$0D                ; RETURN
-        beq iff_accept_key
-        cmp #$14                ; DEL
-        beq iff_backspace
-        cmp #$08                ; backspace on some keyboards
-        beq iff_backspace
-        jsr iff_add_key
-        jsr iff_status_default
-        jsr iff_draw_status
-        bra iff_mouse
-iff_accept_key:
-        bra iff_accept
-iff_close_key:
-        bra iff_close
-
-iff_backspace:
-        lda file_name_len
-        beq iff_mouse
-        dec file_name_len
-        ldx file_name_len
-        lda #0
-        sta file_name_buf,x
-        jsr iff_draw_name_field
-        jsr iff_status_default
-        jsr iff_draw_status
-        bra iff_mouse
-
-iff_mouse:
-        lda mouse_left_click
-        beq iff_loop
-
-        #IFF_HIT IFF_ACTION_X, IFF_ACTION_Y, IFF_ACTION_W, IFF_ACTION_H
-        bcs iff_accept
-        #IFF_HIT IFF_CANCEL_X, IFF_CANCEL_Y, IFF_CANCEL_W, IFF_CANCEL_H
-        bcs iff_close
-
-        jsr iff_hit_drives
-        bcc iff_loop
-        sta file_req_drive
-        jsr iff_draw_drive_panel
-        bra iff_loop
-
-iff_accept:
-        lda file_name_len
-        bne iff_accept_named
-        jsr iff_status_need_name
-        jsr iff_draw_status
-        bra iff_loop
-
-iff_accept_named:
-        jsr iff_close_restore
-        jmp iff_execute_request
-
-iff_close:
-        jsr iff_close_restore
-        rts
-
-iff_close_restore:
-        jsr iff_set_outer
-        jsr modal_restore_under
-        jmp modal_wait_left_release
-
-iff_execute_request:
         lda #FILE_REQ_RESULT_ERROR
         sta file_req_result
         lda file_req_mode
         cmp #FILE_REQ_MODE_LOAD
-        beq iff_execute_import
+        beq _oiw_load
         jsr picture_export_iff
-        bcs iff_exec_done
+        bcs _oiw_done
         lda #FILE_REQ_RESULT_OK
         sta file_req_result
-iff_exec_done:
+_oiw_done:
         rts
-iff_execute_import:
+_oiw_load:
         jsr picture_import_iff
-        bcs iff_exec_done
+        bcs _oiw_done
         lda #FILE_REQ_RESULT_OK
         sta file_req_result
-        rts
-
-;---------------------------------------------------------------------------------------
-; Drawing
-;---------------------------------------------------------------------------------------
-iff_set_outer:
-        lda #<IFF_DLG_X
-        sta modal_x
-        lda #>IFF_DLG_X
-        sta modal_x+1
-        lda #IFF_DLG_Y
-        sta modal_y
-        lda #<IFF_W
-        sta modal_w
-        lda #>IFF_W
-        sta modal_w+1
-        lda #IFF_H
-        sta modal_h
-        rts
-
-iff_draw_dialog:
-        jsr iff_set_outer
-        lda #BTN_FACE
-        sta modal_face_col
-        lda #BTN_LIGHT
-        sta modal_light_col
-        lda #0
-        sta modal_dark_col
-        jsr modal_bevel_box
-
-        jsr iff_draw_title
-        #IFF_TEXT iff_file, IFF_LABEL_X, IFF_FILE_Y + 1
-        jsr iff_draw_name_field
-        jsr iff_draw_drive_panel
-        jsr iff_draw_status
-        jsr iff_draw_buttons
-        rts
-
-iff_draw_name_field:
-        #IFF_BOX IFF_FIELD_X, IFF_FILE_Y, IFF_FIELD_W, IFF_FIELD_H, 3
-        #IFF_TEXT file_name_buf, IFF_FIELD_X + 4, IFF_FILE_Y + 1
-        #IFF_TEXT iff_ext, IFF_FIELD_X + IFF_FIELD_W + 4, IFF_FILE_Y + 1
-        rts
-
-iff_draw_title:
-        jsr iff_title_ptr
-        sta $FA
-        stx $FB
-        lda #<(IFF_DLG_X + 12)
-        sta modal_text_x
-        lda #>(IFF_DLG_X + 12)
-        sta modal_text_x+1
-        lda #IFF_DLG_Y + 8
-        sta modal_text_y
-        lda #0
-        sta modal_text_col
-        jmp modal_draw_text_zp
-
-iff_draw_drive_panel:
-        #IFF_TEXT iff_drive_label, IFF_LABEL_X, IFF_DRIVE_Y + 2
-        jsr iff_drive_box_8
-        jsr iff_drive_box_9
-        jsr iff_drive_box_10
-        jsr iff_drive_box_11
-        #IFF_TEXT iff_drive8, IFF_DRIVE_X + 9, IFF_DRIVE_Y + 2
-        #IFF_TEXT iff_drive9, IFF_DRIVE_X + 35, IFF_DRIVE_Y + 2
-        #IFF_TEXT iff_drive10, IFF_DRIVE_X + 7, IFF_DRIVE_Y + 18
-        #IFF_TEXT iff_drive11, IFF_DRIVE_X + 33, IFF_DRIVE_Y + 18
-        rts
-
-iff_drive_box_8:
-        jsr iff_drive_face_8
-        sta modal_face_col
-        lda #<IFF_DRIVE_X
-        sta modal_x
-        lda #>IFF_DRIVE_X
-        sta modal_x+1
-        lda #IFF_DRIVE_Y
-        bra iff_drive_box_common
-
-; 64tass cheap locals get awkward with repeated tiny branches, so these four
-; boxes use explicit helpers.
-iff_drive_face_8:
-        lda file_req_drive
-        cmp #8
-        bne iff_face_normal
-        lda #3
-        rts
-iff_drive_face_9:
-        lda file_req_drive
-        cmp #9
-        bne iff_face_normal
-        lda #3
-        rts
-iff_drive_face_10:
-        lda file_req_drive
-        cmp #10
-        bne iff_face_normal
-        lda #3
-        rts
-iff_drive_face_11:
-        lda file_req_drive
-        cmp #11
-        bne iff_face_normal
-        lda #3
-        rts
-iff_face_normal:
-        lda #2
-        rts
-
-iff_drive_box_9:
-        jsr iff_drive_face_9
-        sta modal_face_col
-        lda #<(IFF_DRIVE_X + 26)
-        sta modal_x
-        lda #>(IFF_DRIVE_X + 26)
-        sta modal_x+1
-        lda #IFF_DRIVE_Y
-        bra iff_drive_box_common
-iff_drive_box_10:
-        jsr iff_drive_face_10
-        sta modal_face_col
-        lda #<IFF_DRIVE_X
-        sta modal_x
-        lda #>IFF_DRIVE_X
-        sta modal_x+1
-        lda #IFF_DRIVE_Y + 16
-        bra iff_drive_box_common
-iff_drive_box_11:
-        jsr iff_drive_face_11
-        sta modal_face_col
-        lda #<(IFF_DRIVE_X + 26)
-        sta modal_x
-        lda #>(IFF_DRIVE_X + 26)
-        sta modal_x+1
-        lda #IFF_DRIVE_Y + 16
-iff_drive_box_common:
-        sta modal_y
-        lda #<IFF_DBTN_W
-        sta modal_w
-        lda #>IFF_DBTN_W
-        sta modal_w+1
-        lda #IFF_DBTN_H
-        sta modal_h
-        lda #BTN_LIGHT
-        sta modal_light_col
-        lda #0
-        sta modal_dark_col
-        jmp modal_bevel_box
-
-iff_draw_status:
-        #IFF_RECT IFF_STATUS_X, IFF_STATUS_Y, IFF_STATUS_W, IFF_STATUS_H, BTN_FACE
-        lda iff_status_lo
-        sta $FA
-        lda iff_status_hi
-        sta $FB
-        lda #<(IFF_STATUS_X + 2)
-        sta modal_text_x
-        lda #>(IFF_STATUS_X + 2)
-        sta modal_text_x+1
-        lda #IFF_STATUS_Y + 1
-        sta modal_text_y
-        lda #0
-        sta modal_text_col
-        jmp modal_draw_text_zp
-
-iff_draw_buttons:
-        #IFF_BOX IFF_ACTION_X, IFF_ACTION_Y, IFF_ACTION_W, IFF_ACTION_H, 2
-        jsr iff_draw_action_text
-        #IFF_BOX IFF_CANCEL_X, IFF_CANCEL_Y, IFF_CANCEL_W, IFF_CANCEL_H, 2
-        #IFF_TEXT iff_cancel, IFF_CANCEL_X + 5, IFF_CANCEL_Y + 2
-        rts
-
-iff_draw_action_text:
-        jsr iff_action_ptr
-        sta $FA
-        stx $FB
-        lda #<(IFF_ACTION_X + 6)
-        sta modal_text_x
-        lda #>(IFF_ACTION_X + 6)
-        sta modal_text_x+1
-        lda #IFF_ACTION_Y + 2
-        sta modal_text_y
-        lda #0
-        sta modal_text_col
-        jmp modal_draw_text_zp
-
-iff_add_key:
-        jsr iff_normalize_key
-        sta iff_key_norm
-        cmp #$20
-        bcc iff_add_done
-        cmp #$7F
-        bcs iff_add_done
-        cmp #'.'
-        beq iff_add_done
-        cmp #','
-        beq iff_add_done
-        cmp #':'
-        beq iff_add_done
-        lda file_name_len
-        cmp #FILE_NAME_MAX
-        bcs iff_add_done
-        tax
-        lda iff_key_norm
-        sta file_name_buf,x
-        inx
-        stx file_name_len
-        lda #0
-        sta file_name_buf,x
-        jsr iff_draw_name_field
-iff_add_done:
-        rts
-
-iff_normalize_key:
-        lda iff_key
-        cmp #$C1
-        bcc iff_normalize_ascii
-        cmp #$DB
-        bcs iff_normalize_ascii
-        and #$7F
-        rts
-iff_normalize_ascii:
-        cmp #$61
-        bcc iff_normalize_done
-        cmp #$7B
-        bcs iff_normalize_done
-        sec
-        sbc #$20
-iff_normalize_done:
-        rts
-
-iff_status_default:
-        lda file_req_mode
-        cmp #FILE_REQ_MODE_LOAD
-        beq iff_status_import_ptr
-        lda #<iff_status_export
-        sta iff_status_lo
-        lda #>iff_status_export
-        sta iff_status_hi
-        rts
-iff_status_import_ptr:
-        lda #<iff_status_import_msg
-        sta iff_status_lo
-        lda #>iff_status_import_msg
-        sta iff_status_hi
-        rts
-
-iff_title_ptr:
-        lda file_req_mode
-        cmp #FILE_REQ_MODE_LOAD
-        beq iff_title_import_ptr
-        lda #<iff_title_export
-        ldx #>iff_title_export
-        rts
-iff_title_import_ptr:
-        lda #<iff_title_import
-        ldx #>iff_title_import
-        rts
-
-iff_action_ptr:
-        lda file_req_mode
-        cmp #FILE_REQ_MODE_LOAD
-        beq iff_action_import_ptr
-        lda #<iff_export
-        ldx #>iff_export
-        rts
-iff_action_import_ptr:
-        lda #<iff_import
-        ldx #>iff_import
-        rts
-
-iff_status_need_name:
-        lda #<iff_status_name
-        sta iff_status_lo
-        lda #>iff_status_name
-        sta iff_status_hi
-        rts
-
-;---------------------------------------------------------------------------------------
-; Hit tests
-;---------------------------------------------------------------------------------------
-iff_hit_drives:
-        #IFF_HIT IFF_DRIVE_X, IFF_DRIVE_Y, IFF_DBTN_W, IFF_DBTN_H
-        bcc iff_hit_drive9
-        lda #8
-        sec
-        rts
-iff_hit_drive9:
-        #IFF_HIT IFF_DRIVE_X + 26, IFF_DRIVE_Y, IFF_DBTN_W, IFF_DBTN_H
-        bcc iff_hit_drive10
-        lda #9
-        sec
-        rts
-iff_hit_drive10:
-        #IFF_HIT IFF_DRIVE_X, IFF_DRIVE_Y + 16, IFF_DBTN_W, IFF_DBTN_H
-        bcc iff_hit_drive11
-        lda #10
-        sec
-        rts
-iff_hit_drive11:
-        #IFF_HIT IFF_DRIVE_X + 26, IFF_DRIVE_Y + 16, IFF_DBTN_W, IFF_DBTN_H
-        bcc iff_hit_drive_no
-        lda #11
-        sec
-        rts
-iff_hit_drive_no:
-        clc
-        rts
-
-iff_hit_box:
-        lda mouse_x
-        sec
-        sbc iff_hit_x
-        sta iff_hit_dx
-        lda mouse_x+1
-        sbc iff_hit_x+1
-        bcc iff_hit_no
-        sta iff_hit_dx+1
-
-        lda iff_hit_dx+1
-        cmp iff_hit_w+1
-        bcc iff_hit_ycheck
-        bne iff_hit_no
-        lda iff_hit_dx
-        cmp iff_hit_w
-        bcs iff_hit_no
-iff_hit_ycheck:
-        lda mouse_y
-        cmp iff_hit_y
-        bcc iff_hit_no
-        sec
-        sbc iff_hit_y
-        cmp iff_hit_h
-        bcs iff_hit_no
-        sec
-        rts
-iff_hit_no:
-        clc
         rts
 
 ;---------------------------------------------------------------------------------------
@@ -1811,39 +1280,13 @@ iff_brn_done:
         rts
 
 ;---------------------------------------------------------------------------------------
-; Strings/state
+; Worker state
 ;---------------------------------------------------------------------------------------
-iff_title_export: .text "Export IFF Picture", 0
-iff_title_import: .text "Import IFF Picture", 0
-iff_file:        .text "File", 0
-iff_ext:         .text ".iff", 0
-iff_export:      .text "Export", 0
-iff_import:      .text "Import", 0
-iff_cancel:      .text "Cancel", 0
-iff_drive_label: .text "Drive", 0
-iff_drive8:      .text "8", 0
-iff_drive9:      .text "9", 0
-iff_drive10:     .text "10", 0
-iff_drive11:     .text "11", 0
-iff_status_export: .text "export full page as IFF", 0
-iff_status_import_msg: .text "load full page from IFF", 0
-iff_status_name: .text "enter filename", 0
-
 iff_prefix:      .text "@0:", 0
 iff_ext_write:   .text ".iff,p,w", 0
 iff_ext_read:    .text ".iff,p,r", 0
 iff_plane_masks: .byte 1,2,4,8,16,32,64,128
 
-iff_hit_x:       .word 0
-iff_hit_y:       .byte 0
-iff_hit_w:       .word 0
-iff_hit_h:       .byte 0
-iff_hit_dx:      .word 0
-iff_key:         .byte 0
-iff_key_norm:    .byte 0
-iff_confirm:     .byte 0
-iff_status_lo:   .byte 0
-iff_status_hi:   .byte 0
 iff_full_name_len: .byte 0
 iff_full_name_buf: .fill 24, 0
 iff_pal_idx:     .byte 0

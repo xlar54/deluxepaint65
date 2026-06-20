@@ -346,19 +346,15 @@ _ofi_done:
         rts
 
 ;---------------------------------------------------------------------------------------
-; ovr_iff_invoke - open the Export IFF requester/worker if the asset loaded.
-; This overlay is 8KB and owns $A000-$BFFF while it runs.
+; ovr_iff_invoke - run the standard picture IFF load/save worker if the asset loaded.
+; The regular file requester already collected file_name_buf/file_req_drive.
+; This overlay is 4KB and owns only the modal window at $A000-$AFFF.
 ;---------------------------------------------------------------------------------------
 ovr_iff_invoke:
         lda #FILE_REQ_RESULT_CANCEL
         sta file_req_result
         lda asset_ovr_iff_ready
         beq _oii_done
-
-        ; The exporter owns $A000-$BFFF, just like ovr-file.
-        jsr mode_leave_active
-        lda #0
-        sta ovr_mag_loaded
 
         lda #$00
         sta $D707
