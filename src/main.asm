@@ -205,6 +205,10 @@ ATTIC_OVR_GRID_MB       = $80
 ATTIC_OVR_GRID_BANK     = $07
 ATTIC_OVR_GRID_ADDR     = $2000
 ATTIC_OVR_GRID_PHYS     = $8072000
+ATTIC_OVR_CURVE_MB      = $80
+ATTIC_OVR_CURVE_BANK    = $07
+ATTIC_OVR_CURVE_ADDR    = $3000
+ATTIC_OVR_CURVE_PHYS    = $8073000
 ATTIC_MIXLUT_MB         = $80
 ATTIC_MIXLUT_BANK       = $05
 ATTIC_MIXLUT_ADDR       = $0000
@@ -471,7 +475,6 @@ _wr_wait:
         .include "graphics/circle.asm"
         .include "graphics/ellipse.asm"
         .include "graphics/polygon.asm"
-        .include "graphics/curve.asm"
         .include "graphics/floodfill.asm"
         .include "graphics/gradient.asm"
         .include "graphics/gradfill.asm"
