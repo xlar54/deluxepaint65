@@ -3024,44 +3024,53 @@ grid_load_spacing:
 ; Grid origin is canvas/page origin for now; the future requester can add origin state.
 ;---------------------------------------------------------------------------------------
 tool_grid_snap_cur:
-        ; X = round(x / spacing) * spacing, clamped to last grid point.
-        clc
+        ; X = round(x / x_spacing) * x_spacing, clamped to the last grid point.
         lda cur_cx
-        adc grid_x_half
-        sta cur_cx
+        sta gs_val
         lda cur_cx+1
-        adc #0
-        sta cur_cx+1
-        lda cur_cx
-        and grid_x_mask
-        sta cur_cx
-        lda cur_cx+1            ; clamp: last grid point inside the dynamic
-        cmp canvas_right+1      ; canvas (rounding can push one spacing past
-        bcc _tgs_y              ; the right edge - pull it back one step)
-        bne _tgs_xmax
-        lda cur_cx
+        sta gs_val+1
+        lda grid_x_spacing
+        sta gs_sp
+        lda grid_x_half
+        sta gs_half
+        jsr grid_snap16
+        lda gs_val+1            ; clamp: rounding can push one spacing past the
+        cmp canvas_right+1      ; right edge - pull it back one step
+        bcc _tgs_xok
+        bne _tgs_xback
+        lda gs_val
         cmp canvas_right
-        bcc _tgs_y
-        beq _tgs_y
-_tgs_xmax:
+        bcc _tgs_xok
+        beq _tgs_xok
+_tgs_xback:
         sec
-        lda cur_cx
+        lda gs_val
         sbc grid_x_spacing
-        sta cur_cx
-        lda cur_cx+1
+        sta gs_val
+        lda gs_val+1
         sbc #0
+        sta gs_val+1
+_tgs_xok:
+        lda gs_val
+        sta cur_cx
+        lda gs_val+1
         sta cur_cx+1
 
-_tgs_y:
-        ; Y = round((y - canvas_top) / spacing) * spacing + canvas_top, so the
+        ; Y = round((y - canvas_top) / y_spacing) * y_spacing + canvas_top, so the
         ; grid reaches the revealed strip when the bar is hidden.
         sec
         lda cur_cy
         sbc canvas_top
+        sta gs_val
+        lda #0
+        sta gs_val+1
+        lda grid_y_spacing
+        sta gs_sp
+        lda grid_y_half
+        sta gs_half
+        jsr grid_snap16
         clc
-        adc grid_y_half
-        and grid_y_mask
-        clc
+        lda gs_val
         adc canvas_top
         sta cur_cy
         cmp #SCREEN_H
@@ -3071,6 +3080,60 @@ _tgs_y:
         sta cur_cy
 _tgs_done:
         rts
+
+;---------------------------------------------------------------------------------------
+; grid_snap16 - snap gs_val (16-bit) to the nearest multiple of gs_sp; gs_half
+; (= gs_sp/2) is added first for round-to-nearest. Repeated subtraction (no divider):
+; the dividend is small (<=320) and snapping runs per paint point (not per pixel),
+; so this stays cheap while supporting ARBITRARY pixel spacings, not just powers of 2.
+;---------------------------------------------------------------------------------------
+grid_snap16:
+        lda gs_sp               ; spacing 0 would loop forever - treat as no snap
+        beq _gs_done
+        clc
+        lda gs_val
+        adc gs_half
+        sta gs_val
+        lda gs_val+1
+        adc #0
+        sta gs_val+1
+        lda #0
+        sta gs_acc
+        sta gs_acc+1
+_gs_loop:
+        lda gs_val+1
+        bne _gs_sub             ; hi != 0 -> val >= 256 > sp, keep going
+        lda gs_val
+        cmp gs_sp
+        bcc _gs_store           ; val < sp -> remainder, stop
+_gs_sub:
+        sec
+        lda gs_val
+        sbc gs_sp
+        sta gs_val
+        lda gs_val+1
+        sbc #0
+        sta gs_val+1
+        clc
+        lda gs_acc
+        adc gs_sp
+        sta gs_acc
+        lda gs_acc+1
+        adc #0
+        sta gs_acc+1
+        bra _gs_loop
+_gs_store:
+        lda gs_acc
+        sta gs_val
+        lda gs_acc+1
+        sta gs_val+1
+_gs_done:
+        rts
+
+gs_val:  .word 0
+gs_acc:  .word 0
+gs_sp:   .byte 0
+gs_half: .byte 0
 
 grid_spacing_table: .byte 4, 8, 16, 32
 grid_half_table:    .byte 2, 4, 8, 16

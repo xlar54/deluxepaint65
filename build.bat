@@ -26,6 +26,7 @@ if exist target\ovr-shape del /q target\ovr-shape
 if exist target\ovr-spare del /q target\ovr-spare
 if exist target\ovr-iff del /q target\ovr-iff
 if exist target\ovr-palette del /q target\ovr-palette
+if exist target\ovr-grid del /q target\ovr-grid
 if exist target\ovr-menu del /q target\ovr-menu
 if exist target\ovr-mag del /q target\ovr-mag
 if exist target\ovr-range del /q target\ovr-range
@@ -84,6 +85,8 @@ if errorlevel 1 exit /b 1
 
 64tass.exe --cbm-prg -a src\overlays\ovr-palette.asm -l target\ovr-palette.lbl -L target\ovr-palette.lst -o target\ovr-palette
 if errorlevel 1 exit /b 1
+64tass.exe --cbm-prg -a src\overlays\ovr-grid.asm -l target\ovr-grid.lbl -L target\ovr-grid.lst -o target\ovr-grid
+if errorlevel 1 exit /b 1
 
 pushd target || exit /b 1
 if not exist deluxepaint65.d81 (
@@ -94,7 +97,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-spare ovr-spare -write ovr-iff ovr-iff -write ovr-palette ovr-palette -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
+c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-spare ovr-spare -write ovr-iff ovr-iff -write ovr-palette ovr-palette -write ovr-grid ovr-grid -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
 if errorlevel 1 (
     popd
     exit /b 1

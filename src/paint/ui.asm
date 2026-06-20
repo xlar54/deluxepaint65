@@ -1938,7 +1938,7 @@ _uhr_spacing:
         jsr ui_tools_all
         rts
 _uhr_gridcycle:
-        jsr grid_cycle_spacing
+        jsr ovr_grid_invoke     ; right-click Grid -> Gridding requester (X/Y spacing)
         jsr ui_tools_all
         rts
 _uhr_symreq:
