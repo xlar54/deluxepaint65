@@ -182,16 +182,21 @@ _putc_yes:
 ; pointer_update_shape - UI uses arrow; canvas uses active tool cursor.
 ;---------------------------------------------------------------------------------------
 pointer_update_shape:
+        ; Arrow only over VISIBLE chrome. Use the dynamic bounds so that with the
+        ; bar/toolbox hidden (F9/F10) the revealed area counts as canvas and the
+        ; pointer keeps the tool cursor instead of reverting to the arrow.
         lda mouse_y
-        cmp #CANVAS_Y0
+        cmp canvas_top          ; above the visible bar (canvas_top=0 when hidden)
         bcc pointer_set_arrow
-        lda mouse_x+1
-        cmp #>TOOLBOX_X
+        lda mouse_x+1           ; right of the visible toolbox (canvas_right grows
+        cmp canvas_right+1      ; to SCREEN_W-1 when the toolbox is hidden)
         bcc _pus_canvas
         bne pointer_set_arrow
         lda mouse_x
-        cmp #<TOOLBOX_X
-        bcs pointer_set_arrow
+        cmp canvas_right
+        bcc _pus_canvas
+        beq _pus_canvas
+        bne pointer_set_arrow
 _pus_canvas:
         lda color_pick_active
         beq _pus_arrow
