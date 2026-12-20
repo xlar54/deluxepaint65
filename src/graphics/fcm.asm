@@ -144,14 +144,16 @@ _ssm_setup_pointers:
         sta VIC4_SCRNPTRMSB
         lda #`SCREEN_RAM
         sta VIC4_SCRBPTRBNK
-        stz $D063
+        lda #0                  ; never STZ: it stores the Z register (real HW
+        sta $D063               ; then leaves the screen megabyte nonzero)
 
         ; Color RAM pointer
         lda #$00
         sta VIC4_COLPTRLSB
         sta VIC4_COLPTRMSB
 
-        ; CHARPTR = $2D800 (ROM charset for PETSCII)
+        ; CHARPTR = $2D800 (unused by the FCM canvas, whose glyphs are its own
+        ; char codes; Quit puts the boot CHARPTR back - see app_exit)
         lda #$00
         sta $D068
         lda #$d8
@@ -166,7 +168,8 @@ _ssm_setup_pointers:
 ;---------------------------------------------------------------------------------------
 _ssm_screen_on:
         lda $D011
-        ora #%00010000          ; Set DEN bit
+        and #%01111111          ; never copy bit 7 back: reads = beam line bit 8,
+        ora #%00010000          ; writes = raster-compare bit 8. Set DEN bit
         sta $D011
         rts
 
@@ -175,7 +178,7 @@ _ssm_screen_on:
 ;---------------------------------------------------------------------------------------
 _ssm_screen_off:
         lda $D011
-        and #%11101111          ; Clear DEN bit
+        and #%01101111          ; Clear DEN bit (and raster-compare bit 8, see above)
         sta $D011
         rts
 
@@ -220,9 +223,10 @@ restore_default_screen:
         sta VIC4_SCRNPTRMSB
         lda #$00
         sta VIC4_SCRBPTRBNK
-        stz $D063
+        sta $D063               ; (not STZ: that stores the Z register)
 
-        ; Restore CHARPTR to ROM charset ($2D000)
+        ; CHARPTR to the C65 ROM charset ($2D000) for mode switches; Quit
+        ; (app_exit) overrides it with the boot CHARPTR after CINT
         lda #$00
         sta $D068
         lda #$D0

@@ -45,7 +45,10 @@ shape/brush tools, palette handling, and a DeluxePaint-style UI.
 - `src/graphics/` - FCM/NCM/bitmap/shape/fill graphics library (from `m65-fcm`).
 - `src/simcity/` - mega-simcity reference (mouse, overlays, toolbar, sprites).
 - `src/demos.asm` - standalone graphics-library demo runner (not the paint app).
-- `target/` - build outputs and the `deluxepaint65.d81` disk image.
+- `src/overlays/` - overlay PRG sources (modal `$A000` / mode `$B000` windows).
+- `tools/autoboot.py` - writes the disk's `AUTOBOOT.C65` (from the MEGA65 project template).
+- `docs/` - the DeluxePaint IV manual (PDF and text).
+- `target/` - build output: `deluxepaint65.d81`, plus `main.lbl`/`main.lst` for debugging.
 
 ## Quick start
 1. Build (uses `64tass.exe` and `c1541.exe` in the repo root):
@@ -55,10 +58,10 @@ build.bat
 ```
 
 This assembles `src\assets\uifont.asm`, `src\main.asm`, and every overlay,
-then produces `target\deluxepaint65.d81` (the PRGs inside the image are
-`deluxepaint65`, `uifont`, `ovr-about`, `ovr-fill`, `ovr-file`, `ovr-flood`,
-`ovr-quit`, `ovr-flip`, `ovr-notimpl`, `ovr-spacing`, `ovr-menu`, and
-`ovr-mag`).
+then produces `target\deluxepaint65.d81`. The disk's first file is `autoboot.c65`
+(`10 RUN "DELUXEPAINT65"`), so a real MEGA65 starts the program at power-on and
+the emulator's autoload runs it. After a successful build only the d81 and
+`main.lbl`/`main.lst` are left in `target\`. Needs `python` on the PATH.
 
 2. Run in the MEGA65 emulator:
 
@@ -70,5 +73,17 @@ run.bat
 autoloaded. Adjust the emulator path in `run.bat` if yours differs.
 
 ## Manuals
-- `DeluxePaint_IV_Manual.txt` - primary design reference (converted from the PDF).
-- `Digi-Paint_3_Manual.txt` - secondary reference from the earlier design target.
+- `docs/DeluxePaint_IV_Manual.txt` - primary design reference (converted from the PDF).
+- `docs/DeluxePaint_IV_Manual.pdf` - the original manual.
+
+## Bundled tools
+The repo root includes two Windows command-line tools that `build.bat` runs:
+
+| Tool | Used for | Project | Source |
+|---|---|---|---|
+| `64tass.exe` (v1.60.3243) | Assembler | [64tass](https://tass64.sourceforge.net/) | [SourceForge](https://sourceforge.net/projects/tass64/) |
+| `c1541.exe` (VICE 3.9) | Writes the D81 | [VICE](https://vice-emu.sourceforge.io/) | [GitHub mirror](https://github.com/VICE-Team/svn-mirror) |
+
+These are separate projects by their own authors, distributed under the GNU GPL, and
+included unmodified so that the project builds without installing anything else. Their
+licences apply to them, not to this project.

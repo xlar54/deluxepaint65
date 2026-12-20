@@ -1,14 +1,18 @@
 # deluxepaint65 — CLAUDE.md
 
 A DeluxePaint IV clone for the MEGA65, written in 64tass assembly (`.cpu "45gs02"`).
-Reference manuals in repo root: `DeluxePaint_IV_Manual.txt` (primary), PDF alongside.
+Reference manuals in `docs/`: `docs/DeluxePaint_IV_Manual.txt` (primary), PDF alongside.
 
 ## Build & run
 
 - `build.bat` — two-stage build:
   1. assembles `src\assets\uifont.asm` and `src\main.asm` (emits `target\main.lbl`),
   2. assembles every `src\overlays\ovr-*.asm` **against that fresh `main.lbl`**,
-  3. writes all PRGs to `target\deluxepaint65.d81` via c1541.
+  3. writes `autoboot.c65` (first file, `10 RUN "DELUXEPAINT65"`, from `tools\autoboot.py`
+     — needs `python`) then all PRGs to `target\deluxepaint65.d81` via c1541,
+  4. deletes every other file in `target\` except the d81 and `main.lbl`/`main.lst`.
+- Quit returns to BASIC by RTS (never a reset: with AUTOBOOT.C65 a reset restarts us).
+- Test headless in the user's mega65-emu (`..\mega65-emu`); see its README for flags.
 - `run.bat` — build.bat + launch the `%XMEGA65%` emulator.
 - `64tass.exe` / `c1541.exe` live in the repo root and are invoked by **bare name**
   (cwd must be on the exe search path). Do **not** rewrite build.bat with path

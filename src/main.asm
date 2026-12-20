@@ -108,7 +108,6 @@ KERNAL_CLOSE            = $FFC3
 KERNAL_CHKIN            = $FFC6
 KERNAL_CHKOUT           = $FFC9
 KERNAL_CLRCHN           = $FFCC
-CPU_RESET_VECTOR        = $FFFC         ; Quit warm-reboots through this
 KERNAL_CHRIN            = $FFCF
 KERNAL_CHROUT           = $FFD2
 KERNAL_LOAD             = $FFD5
@@ -281,6 +280,21 @@ SPRITE_X_HW_FIX         = 0
 ;=======================================================================================
 main:
         cld
+        ; Capture what Quit must hand back to BASIC, before anything changes it:
+        ; the SYS stack level, the base page we borrow ($F0-$FF) and the boot font
+        ; pointer CHARPTR ($D068-$D06B; on real HW the font is in WOM, not $02D000).
+        tsx
+        stx boot_sp
+        ldx #15
+-       lda $F0,x
+        sta boot_zp,x
+        dex
+        bpl -
+        ldx #3
+-       lda $D068,x
+        sta boot_charptr,x
+        dex
+        bpl -
         cli
         jsr assets_boot_load
         sei
@@ -306,11 +320,30 @@ main:
         jsr mouse_init
         jsr pointer_sprite_init
 
+        ; Empty the $D610 hardware key queue: it still holds what was typed to
+        ; start us (RUN"..." / an emulator's autoload text). Write = dequeue.
+-       lda KEY_ASCII
+        beq +
+        sta KEY_ASCII
+        bra -
++       sta key_offered                 ; A = 0
+
 main_loop:
         lda quit_requested
         beq _ml_run
         jmp app_exit
 _ml_run:
+        ; Every key reader takes only its own keys, so a key nobody wants would sit
+        ; at the head of the queue and block all later shortcuts. If the head key is
+        ; the one every handler was offered last pass, drop it.
+        lda KEY_ASCII
+        beq _ml_key_set
+        cmp key_offered
+        bne _ml_key_set
+        sta KEY_ASCII                   ; unclaimed: dequeue
+        lda KEY_ASCII                   ; the next key (or 0) is offered this pass
+_ml_key_set:
+        sta key_offered
         ; Poll the mouse while the previous frame is still on screen, so the whole
         ; vblank window is free for the expensive restore+redraw below.
         jsr mouse_poll
@@ -388,28 +421,54 @@ _ml_tool:
         jsr tool_handle
         jmp main_loop
 
-; TODO (real hardware): on Quit the charset still comes up pointed at the wrong
-; location on a real MEGA65 (fine under Xemu). restore_default_screen sets CHARPTR
-; to $02D000 and runs CINT with $01=$37, and the warm reboot below should re-init
-; it, but the font is still garbled on HW. Likely the C65/MEGA65 default charset
-; isn't at $02D000 on real HW, or CINT/the reset needs additional VIC-IV charset
-; state restored first. Revisit: confirm the firmware default CHARPTR and whether
-; a hypervisor-level reset ($D67E.. / proper trap) is needed instead of JMP($FFFC).
+; Quit: return to BASIC's READY by RTS from the SYS - no reset (with AUTOBOOT.C65
+; on the disk a reset would just restart the program). .template MEGA65_NOTES
+; "Returning to BASIC": on real HW the font is in WOM, and CINT leaves CHARPTR at
+; $021800 (ROM code), so the boot CHARPTR is written back AFTER CINT; the old
+; hardcoded $02D000 garbled the text on hardware.
 app_exit:
         sei
         lda #0
         sta SPRITE_ENABLE               ; drop the pointer sprite
         jsr KERNAL_CLRCHN               ; reset KERNAL I/O channels
+        ldx #15                         ; BASIC/KERNAL's base page as it was at SYS
+-       lda boot_zp,x                   ; (before CINT, which rebuilds the editor's
+        sta $F0,x                       ; own pointers there)
+        dex
+        bpl -
         lda #$37                        ; map BASIC ROM + KERNAL + I/O back in
-        sta $01                         ; BEFORE the screen reinit: restore_default_
-        cli                             ; screen calls CINT, which needs the full
-        jsr restore_default_screen      ; KERNAL ROM mapped to rebuild the charset
-        ; The VIC-IV is now back in text mode with the banking sane, so the warm
-        ; reboot starts from a clean state (the bare reset alone left the charset
-        ; garbled). The reboot is what restores the firmware DEFAULT palette - our
-        ; restore_default_palette loads the DPaint ramp (colour 6 = red), so just
-        ; returning to BASIC would leave a red border/background.
-        jmp (CPU_RESET_VECTOR)
+        sta $01                         ; BEFORE CINT, which needs the full ROM map
+        jsr restore_default_screen      ; text mode, CINT + IOINIT
+        ldx #3                          ; boot font pointer, after CINT recomputed it
+-       lda boot_charptr,x
+        sta $D068,x
+        dex
+        bpl -
+        ldx #15                         ; the ROM's 16 colours (restore_default_palette
+-       lda rom_pal_r,x                 ; loads the DPaint ramp: colour 6 = red)
+        sta $D100,x
+        lda rom_pal_g,x
+        sta $D200,x
+        lda rom_pal_b,x
+        sta $D300,x
+        dex
+        bpl -
+        lda #6
+        sta BORDERCOL
+        sta BACKCOL
+        ldx boot_sp                     ; back to the SYS's stack level
+        txs
+        cli
+        rts                             ; -> BASIC READY
+
+key_offered:    .byte 0             ; head of $D610 when the last main-loop pass began
+boot_sp:        .byte 0
+boot_zp:        .fill 16
+boot_charptr:   .fill 4
+; MEGA65 ROM colours 0-15, nibble-swapped register values (.template kst_to_basic)
+rom_pal_r:      .byte $00,$FF,$FF,$00,$FF,$00,$00,$FF,$FF,$AA,$FF,$55,$88,$99,$99,$BB
+rom_pal_g:      .byte $00,$FF,$00,$FF,$00,$FF,$00,$FF,$66,$44,$77,$55,$88,$FF,$99,$BB
+rom_pal_b:      .byte $00,$FF,$00,$FF,$FF,$00,$FF,$00,$00,$00,$77,$55,$88,$99,$FF,$BB
 
 ;---------------------------------------------------------------------------------------
 ; enable_40mhz - full 40MHz mode

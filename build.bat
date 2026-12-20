@@ -112,5 +112,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Clean up: keep only the disk, plus main.lbl/main.lst for the emulator monitor and
+rem debugging (--labels). Every other file (PRGs, overlay listings, buildstamp) is an
+rem intermediate of this build and is regenerated next time.
+for %%f in (*) do (
+    if /i not "%%f"=="deluxepaint65.d81" if /i not "%%f"=="main.lbl" if /i not "%%f"=="main.lst" del /q "%%f"
+)
+for /d %%d in (*) do rd /s /q "%%d"
+
 popd
 exit /b 0
