@@ -9,9 +9,10 @@
 
 ;---------------------------------------------------------------------------------------
 ; detect_platform - set sprite_x_fix from PLATFORM_FLAGS (mega-simcity pattern).
-; Real MEGA65 hardware renders sprites ~16px left of Xemu; bit5 of $D60F is set on
-; real HW and clear under Xemu. Run after enable_40mhz (VIC-IV I/O unlock) and
-; before the pointer sprite is first positioned.
+; bit5 of $D60F is set on real HW (and mega65-emu) and clear under Xemu. The shift
+; applied there, SPRITE_X_HW_FIX, is 0 for now (the +16 HW correction is unsettled;
+; see main.asm). Run after enable_40mhz (VIC-IV I/O unlock) and before the pointer
+; sprite is first positioned.
 ;---------------------------------------------------------------------------------------
 detect_platform:
         lda #0
@@ -23,7 +24,7 @@ detect_platform:
         sta sprite_x_fix
 +       rts
 
-sprite_x_fix:   .byte 0         ; added to the pointer sprite X (16 on real HW)
+sprite_x_fix:   .byte 0         ; added to the pointer sprite X (SPRITE_X_HW_FIX on real HW)
 
 ;---------------------------------------------------------------------------------------
 ; pointer_sprite_init

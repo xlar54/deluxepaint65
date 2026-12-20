@@ -250,14 +250,17 @@ OVR_MODE_WINDOW_SIZE    = $1000         ; (magnify; later stencil/perspective). 
 SPRITE_SCREEN_X         = $18           ; 24 = standard sprite-X at screen left edge
 SPRITE_SCREEN_Y         = 50
 
-; Real MEGA65 hardware renders sprites ~16px left of where Xemu puts them (per the
-; Xemu author). PLATFORM_FLAGS bit5 = 1 on real HW, 0 under Xemu; detect_platform
-; sets sprite_x_fix from it so the pointer sprite lands on the same logical pixel
-; on both - the click hit-testing uses mouse_x (unshifted), so without this the
-; visible pointer is 16px left of where clicks register (mega-simcity pattern).
+; Optional real-HW sprite-X correction. PLATFORM_FLAGS bit5 = 1 on real HW (and in
+; mega65-emu, which identifies as real HW by default), 0 under Xemu; detect_platform
+; adds SPRITE_X_HW_FIX to the pointer sprite X when it is set. The +16 shift some
+; projects needed (mega-simcity) is NOT settled (see .template MEGA65_NOTES
+; "Hardware sprites": ms-pacman-mega65 found it puts sprites right of true on HW),
+; and mega65-emu renders sprites exactly like Xemu while reporting real HW, so +16
+; drew the pointer 16px right of where clicks/painting land. Hit-testing always uses
+; mouse_x (unshifted). Kept at 0; set back to 16 only if hardware proves it needed.
 PLATFORM_FLAGS          = $D60F
 PLATFORM_REAL_HW_BIT    = $20
-SPRITE_X_HW_FIX         = 16
+SPRITE_X_HW_FIX         = 0
 
 ;=======================================================================================
 ; BASIC stub : SYS 8210 ($2012)
@@ -282,11 +285,9 @@ main:
         jsr assets_boot_load
         sei
         jsr enable_40mhz
-        jsr detect_platform             ; sprite_x_fix: +16 on real HW so the pointer
-                                        ; reaches the right edge (real-HW sprites render
-                                        ; ~16px left of Xemu). $D60F bit5 probe, exactly
-                                        ; the mega-simcity method. Must follow the
-                                        ; enable_40mhz VIC-IV I/O unlock.
+        jsr detect_platform             ; sprite_x_fix = SPRITE_X_HW_FIX on real HW
+                                        ; (currently 0 - see the constant). Must follow
+                                        ; the enable_40mhz VIC-IV I/O unlock.
 
         ; Bring up the 320x200 256-colour bitmap canvas (clears to colour 0).
         lda #MODE_BITMAP40

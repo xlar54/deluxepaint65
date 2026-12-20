@@ -12,6 +12,7 @@ if exist target\*.lst del /q target\*.lst
 if exist target\*.lbl del /q target\*.lbl
 if exist target\plus4 del /q target\plus4
 if exist target\uifont del /q target\uifont
+if exist target\autoboot del /q target\autoboot
 if exist target\ovr-about del /q target\ovr-about
 if exist target\ovr-fill del /q target\ovr-fill
 if exist target\ovr-file del /q target\ovr-file
@@ -91,6 +92,11 @@ if errorlevel 1 exit /b 1
 64tass.exe --cbm-prg -a src\overlays\ovr-curve.asm -l target\ovr-curve.lbl -L target\ovr-curve.lst -o target\ovr-curve
 if errorlevel 1 exit /b 1
 
+rem AUTOBOOT.C65 (10 RUN "DELUXEPAINT65") is the disk's first file: a real MEGA65 runs it
+rem at power-on and Xemu -autoload runs the first file, so both start the program.
+python tools\autoboot.py deluxepaint65 target\autoboot
+if errorlevel 1 exit /b 1
+
 pushd target || exit /b 1
 if not exist deluxepaint65.d81 (
     c1541.exe -format "deluxepaint65,01" d81 deluxepaint65.d81
@@ -100,7 +106,7 @@ if not exist deluxepaint65.d81 (
     )
 )
 
-c1541.exe -attach deluxepaint65.d81 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-spare ovr-spare -write ovr-iff ovr-iff -write ovr-palette ovr-palette -write ovr-grid ovr-grid -write ovr-curve ovr-curve -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
+c1541.exe -attach deluxepaint65.d81 -write autoboot autoboot.c65 -write deluxepaint65 deluxepaint65 -write uifont uifont -write ovr-about ovr-about -write ovr-fill ovr-fill -write ovr-file ovr-file -write ovr-flood ovr-flood -write ovr-quit ovr-quit -write ovr-flip ovr-flip -write ovr-notimpl ovr-notimpl -write ovr-spacing ovr-spacing -write ovr-menu ovr-menu -write ovr-mag ovr-mag -write ovr-range ovr-range -write ovr-symmetry ovr-symmetry -write ovr-text ovr-text -write ovr-shape ovr-shape -write ovr-spare ovr-spare -write ovr-iff ovr-iff -write ovr-palette ovr-palette -write ovr-grid ovr-grid -write ovr-curve ovr-curve -write ..\src\earth.iff earth.iff -write ..\src\tut.iff tut.iff
 if errorlevel 1 (
     popd
     exit /b 1
